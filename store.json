@@ -18,11 +18,11 @@
       "versions": [
         {
           "version": "21.51.1",
-          "buildVersion": "21.51.2",
-          "date": "2026-12-26T16:00:35Z",
-          "localizedDescription": "Music Downloads v1.1: synced lyrics (LRCLIB) in the full audio player - tap the cover or lyrics button, current line highlights and auto-scrolls, tap a line to seek. Plus album covers, clean title/artist, Arrange A-Z, Spotify-style mini bar.",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.1/YTKACE-music-ios17.ipa",
-          "size": 145703245,
+          "buildVersion": "21.51.3",
+          "date": "2026-12-26T17:12:06Z",
+          "localizedDescription": "Music Downloads v1.2: synced lyrics (LRCLIB) in the full audio player - tap the cover or lyrics button, current line highlights and auto-scrolls, tap a line to seek. Install fix: app and all extensions now share the same build version. Plus album covers, clean title/artist, Arrange A-Z, Spotify-style mini bar.",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.2/YTKACE-music-ios17.ipa",
+          "size": 145703269,
           "minOSVersion": "17.0"
         }
       ],
