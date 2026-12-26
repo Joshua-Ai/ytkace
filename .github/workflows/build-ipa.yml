@@ -61,7 +61,14 @@ jobs:
       - uses: levibostian/action-hide-sensitive-inputs@v1
 
       - name: Setup
-        run: sudo apt-get update && sudo apt-get install -y ldid dpkg zip unzip file
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg zip unzip file libplist-dev libssl-dev pkg-config
+          git clone --depth 1 https://github.com/ProcursusTeam/ldid.git /tmp/ldid
+          make -C /tmp/ldid -j"$(nproc)"
+          sudo make -C /tmp/ldid install PREFIX=/usr/local
+          ldid -h >/dev/null 2>&1 || true
+          command -v ldid
 
       - name: YouTube
         env:
