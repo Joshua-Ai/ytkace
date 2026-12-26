@@ -398,9 +398,11 @@ static NSString *YTKACEMediaInfoKey(NSURL *URL) {
     return [NSString stringWithFormat:@"%@#%lld", URL.path, size.longLongValue];
 }
 
-static UIImage *YTKACEMediaThumb(UIImage *image) {
+static UIImage *YTKACEMediaThumb(UIImage *image, BOOL square) {
     if (image == nil || image.size.width <= 0.0 || image.size.height <= 0.0) return nil;
-    CGSize target = CGSizeMake(320.0, 180.0);
+    // Audio covers are square: center-crop square instead of letterboxing
+    // them into a 16:9 thumb (which made list covers look wide/barred).
+    CGSize target = square ? CGSizeMake(180.0, 180.0) : CGSizeMake(320.0, 180.0);
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
     format.scale = 2.0;
     UIGraphicsImageRenderer *renderer =
@@ -474,7 +476,7 @@ void YTKACELoadMediaInfo(NSURL *URL, void (^completion)(NSDictionary *info)) {
                 CGImageRelease(frame);
             }
         }
-        UIImage *thumb = YTKACEMediaThumb(image);
+        UIImage *thumb = YTKACEMediaThumb(image, track == nil);
         if (thumb != nil) info[@"thumb"] = thumb;
         NSString *channel = YTKACEStoredChannelName(URL);
         if (channel.length != 0) info[@"channel"] = channel;
