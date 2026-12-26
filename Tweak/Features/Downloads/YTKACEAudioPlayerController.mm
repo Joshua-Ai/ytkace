@@ -233,6 +233,14 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     [self buildLyrics];
     [self buildQueue];
     [self buildOptions];
+    // Swipe down anywhere on the player (cover, header, lyrics at top)
+    // minimises, like the chevron. Full-screen presentation has no
+    // built-in sheet swipe, so this is explicit.
+    UIPanGestureRecognizer *dismissPan = [[UIPanGestureRecognizer alloc]
+        initWithTarget:self action:@selector(playerPanned:)];
+    dismissPan.delegate = self;
+    dismissPan.cancelsTouchesInView = NO;
+    [self.view addGestureRecognizer:dismissPan];
     [self applyTheme];
     [NSNotificationCenter.defaultCenter addObserver:self
         selector:@selector(playbackChanged:)
@@ -1113,8 +1121,29 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
        shouldReceiveTouch:(UITouch *)touch {
-    return gestureRecognizer.view != self.optionsView ||
-        ![touch.view isDescendantOfView:self.optionsCard];
+    if (gestureRecognizer.view == self.optionsView) {
+        return ![touch.view isDescendantOfView:self.optionsCard];
+    }
+    if (![gestureRecognizer isKindOfClass:UIPanGestureRecognizer.class] ||
+        gestureRecognizer.view != self.view) {
+        return YES;
+    }
+    UIView *hit = touch.view;
+    // Never steal touches from controls, slider, or the queue sheet.
+    for (UIView *view = hit; view != nil && view != self.view;
+         view = view.superview) {
+        if ([view isKindOfClass:UIControl.class] ||
+            view == self.queuePanel || view == self.optionsView) {
+            return NO;
+        }
+    }
+    // In lyrics, only allow minimise-swipe when scrolled to the top,
+    // so normal lyric scrolling still works.
+    if (self.lyricsVisible && [hit isDescendantOfView:self.lyricsTable]) {
+        CGFloat top = -self.lyricsTable.adjustedContentInset.top;
+        return self.lyricsTable.contentOffset.y <= top + 1.0;
+    }
+    return YES;
 }
 
 - (void)selectSpeed {
@@ -1176,6 +1205,32 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 - (void)toggleAutoplay {
     self.session.autoplayEnabled = !self.session.autoplayEnabled;
     [self refresh];
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
+    shouldRecognizeSimultaneouslyWithGestureRecognizer:
+        (UIGestureRecognizer *)otherGestureRecognizer {
+    (void)otherGestureRecognizer;
+    return gestureRecognizer.view == self.view;
+}
+
+- (void)playerPanned:(UIPanGestureRecognizer *)pan {
+    CGPoint translation = [pan translationInView:self.view];
+    CGPoint velocity = [pan velocityInView:self.view];
+    if (pan.state == UIGestureRecognizerStateChanged) {
+        // Follow the finger a little for feedback, downward only.
+        CGFloat offset = MAX(0.0, translation.y);
+        if (offset > 0.0 && fabs(translation.x) < offset) {
+            self.view.transform = CGAffineTransformMakeTranslation(0.0, offset * 0.35);
+        }
+    } else if (pan.state == UIGestureRecognizerStateEnded ||
+               pan.state == UIGestureRecognizerStateCancelled) {
+        BOOL shouldMinimise = translation.y > 90.0 &&
+            fabs(translation.x) < translation.y &&
+            (velocity.y > -200.0 || translation.y > 160.0);
+        self.view.transform = CGAffineTransformIdentity;
+        if (shouldMinimise) [self minimize];
+    }
 }
 
 - (void)minimize {
