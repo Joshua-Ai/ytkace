@@ -13,7 +13,19 @@ https://raw.githubusercontent.com/Joshua-Ai/ytkace/main/store.json
    NOT offer an update for a buildVersion-only bump when `version` stays the same (it shows OPEN),
    and iOS rejects app/extension version mismatches.
 4. Update `store.json` on `main` (and `music-downloads`): new downloadURL, exact IPA size in bytes,
-   date, localizedDescription, and BOTH `version` and `buildVersion` set to the same stamped
-   value. Future bumps MUST increase `version` (not only buildVersion), even on the same
-   YouTube base — otherwise SideStore shows OPEN with no update button.
+   date, localizedDescription (see What's New rule below), and BOTH `version` and `buildVersion`
+   set to the same stamped value. Future bumps MUST increase `version` (not only buildVersion),
+   even on the same YouTube base — otherwise SideStore shows OPEN with no update button.
 5. Joshua refreshes the source in SideStore and updates in place (downloads/data kept).
+
+## What's New rule (Joshua, 2026-12-26)
+Each version entry's `localizedDescription` in `store.json` is SideStore's "What's New" for
+THAT update only. It must list only the changes introduced in that specific version — never a
+cumulative feature list, and never a trailing "Plus <older features>" sentence.
+- Good: "Music Downloads v1.7: <only what changed in v1.7>."
+- Bad: "Music Downloads v1.7: <new thing>. Plus synced lyrics, album covers, Arrange A-Z."
+The app-level `localizedDescription` (outside `versions[]`) is the general app description and
+may summarise the music features overall; the per-version one may not.
+Pass the same per-update text as the `whats_new` input when dispatching `release-music.yml`, so
+the GitHub Release notes match SideStore's What's New. This applies to every future release,
+including upstream YTKACE merges (list only what that upstream update + any fixes changed).
