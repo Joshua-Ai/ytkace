@@ -3,6 +3,7 @@
 #import "YTKACEDownloadPlayerController.h"
 #import "MediaArtwork.h"
 #import "MusicMetadata.h"
+#import "Lyrics.h"
 #import "DownloadSponsor.h"
 #import "../../Settings/YTKACESettingsPages.h"
 #import "../../Runtime/Preferences.h"
@@ -178,6 +179,14 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 @property(nonatomic, assign) BOOL scrubbing;
 @property(nonatomic, assign) NSInteger sleepMinutes;
 @property(nonatomic, copy) NSURL *artworkURL;
+@property(nonatomic, strong) UIButton *lyricsButton;
+@property(nonatomic, strong) UIView *lyricsPanel;
+@property(nonatomic, strong) UITableView *lyricsTable;
+@property(nonatomic, strong) UILabel *lyricsStatus;
+@property(nonatomic, strong) NSArray<NSDictionary *> *lyricLines;
+@property(nonatomic, assign) NSInteger currentLyricIndex;
+@property(nonatomic, assign) BOOL lyricsVisible;
+@property(nonatomic, copy) NSURL *lyricsURL;
 @end
 
 @implementation YTKACEAudioPlayerController
@@ -201,6 +210,11 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     YTKACEStyleAudioSlider(self.slider);
     self.slider.maximumTrackTintColor = UIColor.tertiaryLabelColor;
     self.playButton.tintColor = UIColor.labelColor;
+    self.lyricsPanel.backgroundColor =
+        YTKACEInterfaceSurfaceColor(self.traitCollection);
+    self.lyricsButton.tintColor = self.lyricsVisible
+        ? UIColor.systemRedColor : UIColor.labelColor;
+    [self.lyricsTable reloadData];
     [self.queueTable reloadData];
 }
 
@@ -216,6 +230,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 - (void)viewDidLoad {
     [super viewDidLoad];
     [self buildPlayer];
+    [self buildLyrics];
     [self buildQueue];
     [self buildOptions];
     [self applyTheme];
@@ -282,12 +297,15 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         action:@selector(minimize)];
     UIButton *more = [self symbolButton:@"ellipsis" size:21.0
         action:@selector(showOptions)];
+    self.lyricsButton = [self symbolButton:@"quote.bubble" size:19.0
+        action:@selector(toggleLyrics)];
+    self.lyricsButton.accessibilityLabel = YTKACELocalized(@"Lyrics");
     self.positionLabel = [UILabel new];
     self.positionLabel.textAlignment = NSTextAlignmentCenter;
     self.positionLabel.textColor = UIColor.secondaryLabelColor;
     self.positionLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightMedium];
     UIStackView *top = [[UIStackView alloc] initWithArrangedSubviews:@[
-        minimize, self.positionLabel, more
+        minimize, self.positionLabel, self.lyricsButton, more
     ]];
     top.axis = UILayoutConstraintAxisHorizontal;
     top.alignment = UIStackViewAlignmentCenter;
@@ -296,6 +314,8 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     [minimize.heightAnchor constraintEqualToConstant:44.0].active = YES;
     [more.widthAnchor constraintEqualToConstant:44.0].active = YES;
     [more.heightAnchor constraintEqualToConstant:44.0].active = YES;
+    [self.lyricsButton.widthAnchor constraintEqualToConstant:44.0].active = YES;
+    [self.lyricsButton.heightAnchor constraintEqualToConstant:44.0].active = YES;
     [self.view addSubview:top];
     self.topBar = top;
 
@@ -306,6 +326,9 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     self.artworkView.backgroundColor =
         YTKACEInterfaceSurfaceColor(self.traitCollection);
     self.artworkView.translatesAutoresizingMaskIntoConstraints = NO;
+    self.artworkView.userInteractionEnabled = YES;
+    [self.artworkView addGestureRecognizer:[[UITapGestureRecognizer alloc]
+        initWithTarget:self action:@selector(toggleLyrics)]];
     [self.view addSubview:self.artworkView];
 
     self.titleLabel = [UILabel new];
@@ -395,6 +418,149 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         [controls.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-26.0],
         [controls.heightAnchor constraintEqualToConstant:76.0]
     ]];
+}
+
+- (void)buildLyrics {
+    self.lyricLines = @[];
+    self.currentLyricIndex = -1;
+    self.lyricsPanel = [UIView new];
+    self.lyricsPanel.layer.cornerRadius = 12.0;
+    self.lyricsPanel.clipsToBounds = YES;
+    self.lyricsPanel.alpha = 0.0;
+    self.lyricsPanel.hidden = YES;
+    self.lyricsPanel.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:self.lyricsPanel];
+
+    self.lyricsTable = [[UITableView alloc] initWithFrame:CGRectZero
+        style:UITableViewStylePlain];
+    self.lyricsTable.backgroundColor = UIColor.clearColor;
+    self.lyricsTable.separatorStyle = UITableViewCellSeparatorStyleNone;
+    self.lyricsTable.dataSource = self;
+    self.lyricsTable.delegate = self;
+    self.lyricsTable.rowHeight = UITableViewAutomaticDimension;
+    self.lyricsTable.estimatedRowHeight = 48.0;
+    self.lyricsTable.showsVerticalScrollIndicator = NO;
+    self.lyricsTable.contentInset = UIEdgeInsetsMake(60.0, 0.0, 60.0, 0.0);
+    self.lyricsTable.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.lyricsTable registerClass:UITableViewCell.class
+        forCellReuseIdentifier:@"YTKACELyricCell"];
+    [self.lyricsPanel addSubview:self.lyricsTable];
+
+    self.lyricsStatus = [UILabel new];
+    self.lyricsStatus.textAlignment = NSTextAlignmentCenter;
+    self.lyricsStatus.numberOfLines = 0;
+    self.lyricsStatus.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightMedium];
+    self.lyricsStatus.textColor = UIColor.secondaryLabelColor;
+    self.lyricsStatus.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.lyricsPanel addSubview:self.lyricsStatus];
+
+    UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [self.lyricsPanel.topAnchor constraintEqualToAnchor:self.topBar.bottomAnchor constant:12.0],
+        [self.lyricsPanel.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:20.0],
+        [self.lyricsPanel.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-20.0],
+        [self.lyricsPanel.bottomAnchor constraintEqualToAnchor:self.slider.topAnchor constant:-10.0],
+        [self.lyricsTable.topAnchor constraintEqualToAnchor:self.lyricsPanel.topAnchor],
+        [self.lyricsTable.leadingAnchor constraintEqualToAnchor:self.lyricsPanel.leadingAnchor],
+        [self.lyricsTable.trailingAnchor constraintEqualToAnchor:self.lyricsPanel.trailingAnchor],
+        [self.lyricsTable.bottomAnchor constraintEqualToAnchor:self.lyricsPanel.bottomAnchor],
+        [self.lyricsStatus.centerYAnchor constraintEqualToAnchor:self.lyricsPanel.centerYAnchor],
+        [self.lyricsStatus.leadingAnchor constraintEqualToAnchor:self.lyricsPanel.leadingAnchor constant:24.0],
+        [self.lyricsStatus.trailingAnchor constraintEqualToAnchor:self.lyricsPanel.trailingAnchor constant:-24.0]
+    ]];
+}
+
+- (void)toggleLyrics {
+    self.lyricsVisible = !self.lyricsVisible;
+    self.lyricsButton.tintColor = self.lyricsVisible
+        ? UIColor.systemRedColor : UIColor.labelColor;
+    if (self.lyricsVisible) {
+        self.lyricsPanel.hidden = NO;
+        [self loadLyricsIfNeeded];
+    }
+    [UIView animateWithDuration:0.25 animations:^{
+        self.lyricsPanel.alpha = self.lyricsVisible ? 1.0 : 0.0;
+        self.artworkView.alpha = self.lyricsVisible ? 0.0 : 1.0;
+        self.titleLabel.alpha = self.lyricsVisible ? 0.0 : 1.0;
+        self.channelLabel.alpha = self.lyricsVisible ? 0.0 : 1.0;
+    } completion:^(__unused BOOL finished) {
+        if (!self.lyricsVisible) self.lyricsPanel.hidden = YES;
+    }];
+}
+
+- (void)loadLyricsIfNeeded {
+    NSURL *URL = self.session.currentURL;
+    if (URL == nil || [URL isEqual:self.lyricsURL]) return;
+    self.lyricsURL = URL;
+    self.lyricLines = @[];
+    self.currentLyricIndex = -1;
+    [self.lyricsTable reloadData];
+    self.lyricsStatus.text = YTKACELocalized(@"Loading lyrics…");
+    self.lyricsStatus.hidden = NO;
+    NSTimeInterval duration =
+        CMTimeGetSeconds(self.session.player.currentItem.duration);
+    if (!isfinite(duration) || duration < 0.0) duration = 0.0;
+    __weak YTKACEAudioPlayerController *weakSelf = self;
+    YTKACEFetchLyrics(YTKACEMusicTitleForURL(URL),
+                      YTKACEMusicArtistForURL(URL),
+                      YTKACEMusicAlbumForURL(URL), duration,
+        ^(NSDictionary *lyrics) {
+            YTKACEAudioPlayerController *self = weakSelf;
+            if (self == nil || ![URL isEqual:self.lyricsURL]) return;
+            if (lyrics == nil) {
+                self.lyricsStatus.text =
+                    YTKACELocalized(@"No lyrics found for this song.");
+                self.lyricsStatus.hidden = NO;
+                return;
+            }
+            if ([lyrics[@"instrumental"] boolValue] &&
+                lyrics[@"synced"] == nil && lyrics[@"plain"] == nil) {
+                self.lyricsStatus.text = YTKACELocalized(@"Instrumental");
+                self.lyricsStatus.hidden = NO;
+                return;
+            }
+            self.lyricLines = YTKACEParseLyrics(lyrics);
+            self.lyricsStatus.hidden = self.lyricLines.count != 0;
+            if (self.lyricLines.count == 0) {
+                self.lyricsStatus.text =
+                    YTKACELocalized(@"No lyrics found for this song.");
+            }
+            [self.lyricsTable reloadData];
+            [self updateCurrentLyric];
+        });
+}
+
+- (void)updateCurrentLyric {
+    if (!self.lyricsVisible || self.lyricLines.count == 0) return;
+    NSTimeInterval current = CMTimeGetSeconds(self.session.player.currentTime);
+    if (!isfinite(current)) current = 0.0;
+    NSInteger index = -1;
+    for (NSInteger i = 0; i < (NSInteger)self.lyricLines.count; i++) {
+        double time = [self.lyricLines[(NSUInteger)i][@"time"] doubleValue];
+        if (time < 0.0) return; // plain lyrics: nothing to highlight
+        if (time <= current) index = i;
+        else break;
+    }
+    if (index == self.currentLyricIndex) return;
+    NSInteger previous = self.currentLyricIndex;
+    self.currentLyricIndex = index;
+    NSMutableArray<NSIndexPath *> *rows = [NSMutableArray array];
+    if (previous >= 0) {
+        [rows addObject:[NSIndexPath indexPathForRow:previous inSection:0]];
+    }
+    if (index >= 0) {
+        [rows addObject:[NSIndexPath indexPathForRow:index inSection:0]];
+    }
+    if (rows.count != 0) {
+        [self.lyricsTable reloadRowsAtIndexPaths:rows
+            withRowAnimation:UITableViewRowAnimationNone];
+    }
+    if (index >= 0 && !self.lyricsTable.dragging &&
+        !self.lyricsTable.decelerating) {
+        [self.lyricsTable scrollToRowAtIndexPath:
+            [NSIndexPath indexPathForRow:index inSection:0]
+            atScrollPosition:UITableViewScrollPositionMiddle animated:YES];
+    }
 }
 
 - (void)buildQueue {
@@ -704,6 +870,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     }
     self.autoplayDetail.text = self.session.autoplayEnabled ? @"· On" : @"· Off";
     [self.queueTable reloadData];
+    if (self.lyricsVisible) [self loadLyricsIfNeeded];
     [self refreshTime];
 }
 
@@ -718,6 +885,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     }
     self.elapsedLabel.text = YTKACEAudioTime(current);
     self.durationLabel.text = YTKACEAudioTime(duration);
+    [self updateCurrentLyric];
 }
 
 - (void)togglePlayback { [self.session togglePlayback]; [self refresh]; }
@@ -1006,8 +1174,8 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    (void)tableView;
     (void)section;
+    if (tableView == self.lyricsTable) return self.lyricLines.count;
     return self.session.playlist.count;
 }
 
@@ -1025,6 +1193,22 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 
 - (UITableViewCell *)tableView:(UITableView *)tableView
          cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (tableView == self.lyricsTable) {
+        UITableViewCell *cell = [tableView
+            dequeueReusableCellWithIdentifier:@"YTKACELyricCell"
+            forIndexPath:indexPath];
+        BOOL current = indexPath.row == self.currentLyricIndex;
+        cell.backgroundColor = UIColor.clearColor;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        cell.textLabel.text = self.lyricLines[(NSUInteger)indexPath.row][@"text"];
+        cell.textLabel.numberOfLines = 0;
+        cell.textLabel.textAlignment = NSTextAlignmentCenter;
+        cell.textLabel.font = [UIFont systemFontOfSize:current ? 21.0 : 17.0
+            weight:current ? UIFontWeightBold : UIFontWeightMedium];
+        cell.textLabel.textColor = current
+            ? UIColor.labelColor : UIColor.secondaryLabelColor;
+        return cell;
+    }
     YTKACEQueueCell *cell = [tableView dequeueReusableCellWithIdentifier:@"YTKACEAudioQueueCell"
                                                             forIndexPath:indexPath];
     NSURL *URL = self.session.playlist[(NSUInteger)indexPath.row];
@@ -1051,15 +1235,22 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if (tableView == self.lyricsTable) {
+        double time = [self.lyricLines[(NSUInteger)indexPath.row][@"time"] doubleValue];
+        if (time >= 0.0) {
+            [self.session.player seekToTime:CMTimeMakeWithSeconds(time, 600)
+                toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero];
+        }
+        return;
+    }
     NSURL *URL = self.session.playlist[(NSUInteger)indexPath.row];
     [self.session loadURL:URL playlist:self.session.playlist index:indexPath.row];
     [self refresh];
 }
 
 - (BOOL)tableView:(UITableView *)tableView canMoveRowAtIndexPath:(NSIndexPath *)indexPath {
-    (void)tableView;
     (void)indexPath;
-    return YES;
+    return tableView != self.lyricsTable;
 }
 
 - (UITableViewCellEditingStyle)tableView:(UITableView *)tableView
