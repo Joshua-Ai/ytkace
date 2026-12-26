@@ -18,11 +18,11 @@
       "versions": [
         {
           "version": "21.51.1",
-          "buildVersion": "21.51.1",
-          "date": "2026-12-26T15:52:33Z",
-          "localizedDescription": "Music Downloads v1.0: mini bar previous button, swipe to dismiss, hides on watch page, Arrange A-Z, album covers.",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.0/YTKACE-music-ios17.ipa",
-          "size": 145738430,
+          "buildVersion": "21.51.2",
+          "date": "2026-12-26T16:00:35Z",
+          "localizedDescription": "Music Downloads v1.1: synced lyrics (LRCLIB) in the full audio player - tap the cover or lyrics button, current line highlights and auto-scrolls, tap a line to seek. Plus album covers, clean title/artist, Arrange A-Z, Spotify-style mini bar.",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.1/YTKACE-music-ios17.ipa",
+          "size": 145703245,
           "minOSVersion": "17.0"
         }
       ],
