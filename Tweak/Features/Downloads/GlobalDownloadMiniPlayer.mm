@@ -1,6 +1,7 @@
 #import "GlobalDownloadMiniPlayer.h"
 #import "../../YTKACE.h"
 #import "MediaArtwork.h"
+#import "MusicMetadata.h"
 #import "YTKACEAudioPlayerController.h"
 #import "YTKACEDownloadPlayerController.h"
 #import "../../Runtime/Preferences.h"
@@ -157,7 +158,10 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
 @property(nonatomic, strong) UIImageView *artworkView;
 @property(nonatomic, strong) CAGradientLayer *shade;
 @property(nonatomic, strong) UIButton *playButton;
+@property(nonatomic, strong) UIButton *nextButton;
 @property(nonatomic, strong) UIButton *closeButton;
+@property(nonatomic, strong) UILabel *titleLabel;
+@property(nonatomic, strong) UILabel *artistLabel;
 @property(nonatomic, strong) YTKACEMiniProgressView *progressView;
 @property(nonatomic, strong) NSTimer *positionTimer;
 @property(nonatomic, assign) BOOL interacting;
@@ -257,6 +261,19 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
     [self.content addSubview:self.playButton];
     self.closeButton = YTKACEMiniButton(@"xmark", 14.0, self, @selector(closePlayback));
     [self.content addSubview:self.closeButton];
+    self.nextButton = YTKACEMiniButton(@"forward.end.fill", 16.0, self,
+                                       @selector(playNext));
+    [self.content addSubview:self.nextButton];
+    self.titleLabel = [UILabel new];
+    self.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+    self.titleLabel.textColor = UIColor.whiteColor;
+    self.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+    [self.content addSubview:self.titleLabel];
+    self.artistLabel = [UILabel new];
+    self.artistLabel.font = [UIFont systemFontOfSize:12.0];
+    self.artistLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.65];
+    self.artistLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+    [self.content addSubview:self.artistLabel];
 
     self.progressView = [YTKACEMiniProgressView new];
     self.progressView.backgroundColor = UIColor.clearColor;
@@ -319,6 +336,9 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
 }
 
 - (CGSize)cardSizeInArea:(CGRect)area {
+    // Audio: Spotify-style slim bar spanning the width above the tab bar,
+    // not a floating square cover.
+    if (self.audio) return CGSizeMake(CGRectGetWidth(area), 58.0);
     CGFloat base = self.baseSize > 0.0 ? self.baseSize :
         (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? 340.0 : 220.0);
     base = [self clampedSize:base inArea:area];
@@ -328,6 +348,10 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
 }
 
 - (CGRect)frameForCorner:(NSInteger)corner size:(CGSize)size area:(CGRect)area {
+    if (self.audio) {
+        return CGRectMake(CGRectGetMinX(area), CGRectGetMaxY(area) - size.height,
+                          size.width, size.height);
+    }
     CGFloat x = (corner == 0 || corner == 2) ? CGRectGetMinX(area)
                                              : CGRectGetMaxX(area) - size.width;
     CGFloat y = (corner == 0 || corner == 1) ? CGRectGetMinY(area)
@@ -347,9 +371,40 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
     [CATransaction commit];
     CGFloat width = frame.size.width;
     CGFloat height = frame.size.height;
-    self.closeButton.frame = CGRectMake(width - 38.0, 2.0, 36.0, 36.0);
-    self.playButton.frame = CGRectMake(2.0, height - 40.0, 38.0, 36.0);
-    self.progressView.frame = CGRectMake(0.0, height - 3.0, width, 3.0);
+    BOOL audio = self.audio;
+    self.artworkView.autoresizingMask = audio ? UIViewAutoresizingNone
+        : UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.shade.hidden = audio;
+    self.titleLabel.hidden = !audio;
+    self.artistLabel.hidden = !audio;
+    self.nextButton.hidden = !audio;
+    self.closeButton.hidden = audio;
+    self.content.backgroundColor = audio
+        ? [UIColor colorWithWhite:0.13 alpha:0.97] : UIColor.blackColor;
+    if (audio) {
+        CGFloat cover = 44.0;
+        self.artworkView.frame = CGRectMake(7.0, (height - cover) / 2.0, cover, cover);
+        self.artworkView.layer.cornerRadius = 6.0;
+        self.artworkView.layer.masksToBounds = YES;
+        CGFloat buttons = 88.0;
+        CGFloat labelX = 7.0 + cover + 10.0;
+        CGFloat labelWidth = MAX(40.0, width - labelX - buttons);
+        BOOL hasArtist = self.artistLabel.text.length != 0;
+        self.titleLabel.frame = CGRectMake(labelX, hasArtist ? 9.0 : 18.0,
+                                           labelWidth, 20.0);
+        self.artistLabel.frame = CGRectMake(labelX, 30.0, labelWidth, 17.0);
+        self.playButton.frame = CGRectMake(width - buttons, (height - 44.0) / 2.0,
+                                           44.0, 44.0);
+        self.nextButton.frame = CGRectMake(width - 44.0, (height - 44.0) / 2.0,
+                                           44.0, 44.0);
+        self.progressView.frame = CGRectMake(8.0, height - 2.0, width - 16.0, 2.0);
+    } else {
+        self.artworkView.frame = self.content.bounds;
+        self.artworkView.layer.cornerRadius = 0.0;
+        self.closeButton.frame = CGRectMake(width - 38.0, 2.0, 36.0, 36.0);
+        self.playButton.frame = CGRectMake(2.0, height - 40.0, 38.0, 36.0);
+        self.progressView.frame = CGRectMake(0.0, height - 3.0, width, 3.0);
+    }
     [self updateProgress];
 }
 
@@ -413,6 +468,7 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
 }
 
 - (void)handlePan:(UIPanGestureRecognizer *)gesture {
+    if (self.audio) return;
     UIWindow *window = self.card.window;
     if (window == nil) return;
     CGPoint translation = [gesture translationInView:window];
@@ -458,6 +514,7 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
 }
 
 - (void)handlePinch:(UIPinchGestureRecognizer *)gesture {
+    if (self.audio) return;
     UIWindow *window = self.card.window;
     if (window == nil) return;
     CGRect area = [self allowedAreaInWindow:window];
@@ -544,8 +601,21 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
     self.audio = [URL.path containsString:@"/Downloads/Audio/"];
     self.artworkView.hidden = !self.audio;
     self.artworkView.image = self.audio ? YTKACEMediaArtworkImage(URL) : nil;
+    if (self.audio) {
+        NSDictionary *parsed = YTKACECleanMusicMetadata(
+            YTKACEMusicTitleForURL(URL), nil);
+        NSString *artist = YTKACEMusicArtistForURL(URL);
+        // "Artist - Title" filenames (e.g. Jhol) name the real artist,
+        // not the uploading channel.
+        if (parsed[@"artist"] != nil &&
+            ![parsed[@"title"] isEqualToString:YTKACEMusicTitleForURL(URL)]) {
+            artist = parsed[@"artist"];
+        }
+        self.titleLabel.text = parsed[@"title"] ?: YTKACEMusicTitleForURL(URL);
+        self.artistLabel.text = artist;
+    }
     UIImageSymbolConfiguration *configuration =
-        [UIImageSymbolConfiguration configurationWithPointSize:15.0
+        [UIImageSymbolConfiguration configurationWithPointSize:self.audio ? 22.0 : 15.0
                                                         weight:UIImageSymbolWeightBold];
     NSString *symbol = session.player.rate == 0.0f ? @"play.fill" : @"pause.fill";
     [self.playButton setImage:[UIImage systemImageNamed:symbol withConfiguration:configuration]
@@ -567,6 +637,10 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
 
 - (void)togglePlayback {
     [YTKACEDownloadPlaybackSession.sharedSession togglePlayback];
+}
+
+- (void)playNext {
+    [YTKACEDownloadPlaybackSession.sharedSession playNext];
 }
 
 - (void)closePlayback {
