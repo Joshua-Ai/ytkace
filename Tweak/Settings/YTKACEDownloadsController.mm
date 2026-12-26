@@ -1009,7 +1009,20 @@ referenceSizeForHeaderInSection:(NSInteger)section {
             [weakSelf updateMiniPlayer];
         };
     }
-    [self presentViewController:player animated:YES completion:nil];
+    if ([player isKindOfClass:YTKACEAudioPlayerController.class]) {
+        YTKACEAudioPlayerController *audioPlayer =
+            (YTKACEAudioPlayerController *)player;
+        audioPlayer.expandFromMini = YES;
+        if (!self.miniPlayerBar.hidden) {
+            audioPlayer.miniTargetFrame =
+                [self.miniPlayerBar convertRect:self.miniPlayerBar.bounds
+                                         toView:nil];
+        }
+    }
+    [self presentViewController:player
+                       animated:![player isKindOfClass:
+                           YTKACEAudioPlayerController.class]
+                     completion:nil];
 }
 
 - (void)openSettings {
