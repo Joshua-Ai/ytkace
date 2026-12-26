@@ -187,6 +187,8 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 @property(nonatomic, assign) NSInteger currentLyricIndex;
 @property(nonatomic, assign) BOOL lyricsVisible;
 @property(nonatomic, copy) NSURL *lyricsURL;
+@property(nonatomic, assign) BOOL dismissingPlayer;
+@property(nonatomic, assign) CGFloat dismissOffset;
 @end
 
 @implementation YTKACEAudioPlayerController
@@ -312,12 +314,31 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     self.positionLabel.textAlignment = NSTextAlignmentCenter;
     self.positionLabel.textColor = UIColor.secondaryLabelColor;
     self.positionLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightMedium];
-    UIStackView *top = [[UIStackView alloc] initWithArrangedSubviews:@[
-        minimize, self.positionLabel, self.lyricsButton, more
-    ]];
-    top.axis = UILayoutConstraintAxisHorizontal;
-    top.alignment = UIStackViewAlignmentCenter;
+    // Position label is centred on the screen itself, not in a stack
+    // with unequal left/right buttons (that pushed it off-centre).
+    UIView *top = [UIView new];
     top.translatesAutoresizingMaskIntoConstraints = NO;
+    UIStackView *topRight = [[UIStackView alloc] initWithArrangedSubviews:@[
+        self.lyricsButton, more
+    ]];
+    topRight.axis = UILayoutConstraintAxisHorizontal;
+    topRight.alignment = UIStackViewAlignmentCenter;
+    topRight.translatesAutoresizingMaskIntoConstraints = NO;
+    minimize.translatesAutoresizingMaskIntoConstraints = NO;
+    self.positionLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [top addSubview:minimize];
+    [top addSubview:self.positionLabel];
+    [top addSubview:topRight];
+    [NSLayoutConstraint activateConstraints:@[
+        [minimize.leadingAnchor constraintEqualToAnchor:top.leadingAnchor],
+        [minimize.centerYAnchor constraintEqualToAnchor:top.centerYAnchor],
+        [self.positionLabel.centerXAnchor constraintEqualToAnchor:top.centerXAnchor],
+        [self.positionLabel.centerYAnchor constraintEqualToAnchor:top.centerYAnchor],
+        [self.positionLabel.leadingAnchor constraintGreaterThanOrEqualToAnchor:minimize.trailingAnchor constant:8.0],
+        [self.positionLabel.trailingAnchor constraintLessThanOrEqualToAnchor:topRight.leadingAnchor constant:-8.0],
+        [topRight.trailingAnchor constraintEqualToAnchor:top.trailingAnchor],
+        [topRight.centerYAnchor constraintEqualToAnchor:top.centerYAnchor]
+    ]];
     [minimize.widthAnchor constraintEqualToConstant:44.0].active = YES;
     [minimize.heightAnchor constraintEqualToConstant:44.0].active = YES;
     [more.widthAnchor constraintEqualToConstant:44.0].active = YES;
@@ -343,10 +364,12 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     self.titleLabel.textColor = UIColor.labelColor;
     self.titleLabel.font = [UIFont systemFontOfSize:20.0 weight:UIFontWeightBold];
     self.titleLabel.numberOfLines = 2;
+    self.titleLabel.textAlignment = NSTextAlignmentCenter;
     self.titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:self.titleLabel];
     self.channelLabel = [UILabel new];
     self.channelLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightRegular];
+    self.channelLabel.textAlignment = NSTextAlignmentCenter;
     self.channelLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:self.channelLabel];
 
@@ -396,7 +419,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
     NSLayoutConstraint *artworkWidth = [self.artworkView.widthAnchor
-        constraintEqualToAnchor:self.view.widthAnchor multiplier:0.78];
+        constraintEqualToAnchor:safe.widthAnchor constant:-48.0];
     artworkWidth.priority = UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
         [top.topAnchor constraintEqualToAnchor:safe.topAnchor constant:4.0],
@@ -409,8 +432,8 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         [self.artworkView.widthAnchor constraintLessThanOrEqualToConstant:410.0],
         [self.artworkView.heightAnchor constraintEqualToAnchor:self.artworkView.widthAnchor],
         [self.titleLabel.topAnchor constraintEqualToAnchor:self.artworkView.bottomAnchor constant:16.0],
-        [self.titleLabel.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:20.0],
-        [self.titleLabel.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-20.0],
+        [self.titleLabel.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:24.0],
+        [self.titleLabel.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-24.0],
         [self.channelLabel.topAnchor constraintEqualToAnchor:self.titleLabel.bottomAnchor constant:2.0],
         [self.channelLabel.leadingAnchor constraintEqualToAnchor:self.titleLabel.leadingAnchor],
         [self.channelLabel.trailingAnchor constraintEqualToAnchor:self.titleLabel.trailingAnchor],
@@ -422,8 +445,8 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         [self.durationLabel.topAnchor constraintEqualToAnchor:self.slider.bottomAnchor constant:-2.0],
         [self.durationLabel.trailingAnchor constraintEqualToAnchor:self.slider.trailingAnchor],
         [controls.topAnchor constraintEqualToAnchor:self.elapsedLabel.bottomAnchor constant:16.0],
-        [controls.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:26.0],
-        [controls.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-26.0],
+        [controls.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:24.0],
+        [controls.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-24.0],
         [controls.heightAnchor constraintEqualToConstant:76.0]
     ]];
 }
@@ -465,8 +488,8 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
         [self.lyricsPanel.topAnchor constraintEqualToAnchor:self.topBar.bottomAnchor constant:12.0],
-        [self.lyricsPanel.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:20.0],
-        [self.lyricsPanel.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-20.0],
+        [self.lyricsPanel.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:24.0],
+        [self.lyricsPanel.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-24.0],
         [self.lyricsPanel.bottomAnchor constraintEqualToAnchor:self.slider.topAnchor constant:-10.0],
         [self.lyricsTable.topAnchor constraintEqualToAnchor:self.lyricsPanel.topAnchor],
         [self.lyricsTable.leadingAnchor constraintEqualToAnchor:self.lyricsPanel.leadingAnchor],
@@ -1214,28 +1237,104 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     return gestureRecognizer.view == self.view;
 }
 
+- (void)applyDismissOffset:(CGFloat)offset {
+    CGFloat height = MAX(CGRectGetHeight(self.view.bounds), 1.0);
+    CGFloat progress = MIN(MAX(offset / height, 0.0), 1.0);
+    CGFloat scale = 1.0 - MIN(progress * 0.10, 0.08);
+    CGAffineTransform transform = CGAffineTransformMakeTranslation(0.0, offset);
+    transform = CGAffineTransformScale(transform, scale, scale);
+    self.view.transform = transform;
+    self.view.alpha = 1.0 - MIN(progress * 0.35, 0.30);
+    self.view.layer.cornerRadius = MIN(progress * 72.0, 28.0);
+    self.view.layer.masksToBounds = offset > 0.5;
+    self.dismissOffset = offset;
+}
+
+- (void)resetDismissTransformAnimated:(BOOL)animated velocity:(CGFloat)velocity {
+    void (^reset)(void) = ^{
+        self.view.transform = CGAffineTransformIdentity;
+        self.view.alpha = 1.0;
+        self.view.layer.cornerRadius = 0.0;
+    };
+    if (!animated) {
+        reset();
+        self.view.layer.masksToBounds = NO;
+        self.dismissOffset = 0.0;
+        return;
+    }
+    CGFloat distance = MAX(fabs(self.dismissOffset), 1.0);
+    CGFloat springVelocity = MIN(MAX(fabs(velocity) / distance, 0.0), 3.0);
+    [UIView animateWithDuration:0.42 delay:0.0
+        usingSpringWithDamping:0.86 initialSpringVelocity:springVelocity
+        options:UIViewAnimationOptionAllowUserInteraction |
+            UIViewAnimationOptionBeginFromCurrentState
+        animations:reset completion:^(__unused BOOL finished) {
+            if (!self.dismissingPlayer) {
+                self.view.layer.masksToBounds = NO;
+                self.dismissOffset = 0.0;
+            }
+        }];
+}
+
 - (void)playerPanned:(UIPanGestureRecognizer *)pan {
+    if (self.dismissingPlayer) return;
     CGPoint translation = [pan translationInView:self.view];
     CGPoint velocity = [pan velocityInView:self.view];
-    if (pan.state == UIGestureRecognizerStateChanged) {
-        // Follow the finger a little for feedback, downward only.
-        CGFloat offset = MAX(0.0, translation.y);
-        if (offset > 0.0 && fabs(translation.x) < offset) {
-            self.view.transform = CGAffineTransformMakeTranslation(0.0, offset * 0.35);
+    if (pan.state == UIGestureRecognizerStateBegan) {
+        [self.view.layer removeAllAnimations];
+        self.dismissOffset = 0.0;
+    } else if (pan.state == UIGestureRecognizerStateChanged) {
+        if (fabs(translation.x) > fabs(translation.y) * 1.25 &&
+            self.dismissOffset <= 0.0) {
+            return;
         }
+        CGFloat offset = translation.y;
+        if (offset < 0.0) offset = MAX(offset * 0.18, -14.0);
+        [self applyDismissOffset:offset];
     } else if (pan.state == UIGestureRecognizerStateEnded ||
-               pan.state == UIGestureRecognizerStateCancelled) {
-        BOOL shouldMinimise = translation.y > 90.0 &&
-            fabs(translation.x) < translation.y &&
-            (velocity.y > -200.0 || translation.y > 160.0);
-        self.view.transform = CGAffineTransformIdentity;
-        if (shouldMinimise) [self minimize];
+               pan.state == UIGestureRecognizerStateCancelled ||
+               pan.state == UIGestureRecognizerStateFailed) {
+        CGFloat offset = MAX(self.dismissOffset, 0.0);
+        CGFloat projected = offset + velocity.y * 0.22;
+        BOOL shouldMinimise = pan.state == UIGestureRecognizerStateEnded &&
+            fabs(translation.x) < MAX(offset, 60.0) &&
+            (offset > 110.0 || projected > 190.0 ||
+             (velocity.y > 750.0 && offset > 32.0));
+        if (shouldMinimise) {
+            [self minimizeWithVelocity:velocity.y];
+        } else {
+            [self resetDismissTransformAnimated:YES velocity:velocity.y];
+        }
     }
 }
 
+- (void)minimizeWithVelocity:(CGFloat)velocity {
+    if (self.dismissingPlayer) return;
+    self.dismissingPlayer = YES;
+    CGFloat height = CGRectGetHeight(self.view.bounds);
+    CGFloat remaining = MAX(height - self.dismissOffset, 1.0);
+    NSTimeInterval duration = velocity > 100.0
+        ? MIN(MAX(remaining / velocity, 0.24), 0.46) : 0.38;
+    CGFloat springVelocity = MIN(MAX(velocity / remaining, 0.0), 3.0);
+    [UIView animateWithDuration:duration delay:0.0
+        usingSpringWithDamping:0.92 initialSpringVelocity:springVelocity
+        options:UIViewAnimationOptionBeginFromCurrentState |
+            UIViewAnimationOptionCurveEaseIn
+        animations:^{
+            [self applyDismissOffset:height];
+            self.view.alpha = 0.0;
+        } completion:^(__unused BOOL finished) {
+            dispatch_block_t handler = self.minimizeHandler;
+            [self dismissViewControllerAnimated:NO completion:^{
+                [self resetDismissTransformAnimated:NO velocity:0.0];
+                self.dismissingPlayer = NO;
+                if (handler != nil) handler();
+            }];
+        }];
+}
+
 - (void)minimize {
-    dispatch_block_t handler = self.minimizeHandler;
-    [self dismissViewControllerAnimated:YES completion:handler];
+    [self minimizeWithVelocity:0.0];
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
