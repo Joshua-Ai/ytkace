@@ -754,9 +754,19 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
         ((YTKACEDownloadPlayerController *)player).sourceFrame =
             [self.card convertRect:self.card.bounds toView:nil];
     }
+    if (audio) {
+        // Expand morph out of the mini bar; no modal slide animation.
+        YTKACEAudioPlayerController *audioPlayer =
+            (YTKACEAudioPlayerController *)player;
+        audioPlayer.expandFromMini = YES;
+        audioPlayer.miniTargetFrame = self.card.superview != nil &&
+                !self.card.hidden
+            ? [self.card convertRect:self.card.bounds toView:nil]
+            : YTKACEMiniPlayerTargetFrame();
+    }
     self.card.hidden = YES;
     [self updateVideoAttachment:NO];
-    [presenter presentViewController:player animated:YES completion:nil];
+    [presenter presentViewController:player animated:!audio completion:nil];
 }
 
 @end
