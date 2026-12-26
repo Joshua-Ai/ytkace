@@ -63,6 +63,8 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
 @property(nonatomic, strong) UILabel *channel;
 @property(nonatomic, strong) UILabel *details;
 @property(nonatomic, copy) NSURL *URL;
+@property(nonatomic, strong) NSLayoutConstraint *thumbWidth;
+@property(nonatomic, strong) NSLayoutConstraint *thumbHeight;
 @end
 
 @implementation YTKACEPlaylistItemCell
@@ -103,11 +105,13 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
     }
     self.badge.translatesAutoresizingMaskIntoConstraints = NO;
     [self.thumb addSubview:self.badge];
+    self.thumbWidth = [self.thumb.widthAnchor constraintEqualToConstant:128.0];
+    self.thumbHeight = [self.thumb.heightAnchor constraintEqualToConstant:72.0];
     [NSLayoutConstraint activateConstraints:@[
         [self.thumb.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:14.0],
         [self.thumb.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
-        [self.thumb.widthAnchor constraintEqualToConstant:128.0],
-        [self.thumb.heightAnchor constraintEqualToConstant:72.0],
+        self.thumbWidth,
+        self.thumbHeight,
         [self.badge.trailingAnchor constraintEqualToAnchor:self.thumb.trailingAnchor constant:-4.0],
         [self.badge.bottomAnchor constraintEqualToAnchor:self.thumb.bottomAnchor constant:-4.0],
         [self.badge.heightAnchor constraintEqualToConstant:16.0],
@@ -120,7 +124,25 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
 
 - (void)applyURL:(NSURL *)URL surface:(UIColor *)surface {
     self.URL = URL;
-    self.title.text = URL.lastPathComponent.stringByDeletingPathExtension;
+    BOOL audio = [URL.path containsString:@"/Downloads/Audio/"];
+    // Songs get a small square cover (56x56, no bigger than the old
+    // thumbnail height), videos keep the wide thumb.
+    self.thumbWidth.constant = audio ? 56.0 : 128.0;
+    self.thumbHeight.constant = audio ? 56.0 : 72.0;
+    if (audio) {
+        NSDictionary *parsed = YTKACECleanMusicMetadata(
+            YTKACEMusicTitleForURL(URL), nil);
+        self.title.text = parsed[@"title"] ?: YTKACEMusicTitleForURL(URL);
+        NSString *artist = YTKACEMusicArtistForURL(URL);
+        if (parsed[@"artist"] != nil &&
+            ![parsed[@"title"] isEqualToString:YTKACEMusicTitleForURL(URL)]) {
+            artist = parsed[@"artist"];
+        }
+        self.channel.text = artist;
+        self.channel.hidden = artist.length == 0;
+    } else {
+        self.title.text = URL.lastPathComponent.stringByDeletingPathExtension;
+    }
     self.title.textColor = UIColor.labelColor;
     self.details.text = YTKACEFileDetails(URL);
     self.thumb.backgroundColor = surface;
@@ -137,6 +159,20 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
 - (void)fillInfo:(NSDictionary *)info {
     self.thumb.image = info[@"thumb"];
     NSString *channel = info[@"channel"];
+    if ([info[@"audio"] boolValue]) {
+        self.thumbWidth.constant = 56.0;
+        self.thumbHeight.constant = 56.0;
+        NSString *rawTitle = info[@"title"] ?:
+            self.URL.lastPathComponent.stringByDeletingPathExtension;
+        NSDictionary *parsed = YTKACECleanMusicMetadata(rawTitle, nil);
+        self.title.text = parsed[@"title"] ?: rawTitle;
+        NSString *artist = info[@"artist"];
+        if (parsed[@"artist"] != nil &&
+            ![parsed[@"title"] isEqualToString:rawTitle]) {
+            artist = parsed[@"artist"];
+        }
+        channel = artist ?: channel;
+    }
     self.channel.text = channel;
     self.channel.hidden = channel.length == 0;
     NSTimeInterval duration = [info[@"duration"] doubleValue];
@@ -277,13 +313,18 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
     configuration.image = YTKACEPlaylistSymbol(symbol, 13.0);
     configuration.imagePadding = 6.0;
     configuration.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
-    configuration.contentInsets = NSDirectionalEdgeInsetsMake(9.0, 16.0, 9.0, 16.0);
+    configuration.contentInsets = NSDirectionalEdgeInsetsMake(8.0, 14.0, 8.0, 14.0);
     configuration.titleTextAttributesTransformer = ^NSDictionary *(NSDictionary *attributes) {
         NSMutableDictionary *updated = [attributes mutableCopy];
         updated[NSFontAttributeName] = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
         return updated;
     };
     UIButton *button = [UIButton buttonWithConfiguration:configuration primaryAction:nil];
+    button.titleLabel.numberOfLines = 1;
+    button.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+    [button setContentCompressionResistancePriority:UILayoutPriorityRequired
+                                            forAxis:UILayoutConstraintAxisHorizontal];
+    [button.heightAnchor constraintEqualToConstant:36.0].active = YES;
     [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
     return button;
 }
@@ -311,9 +352,10 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
                                    action:@selector(playAll)];
     self.shuffleButton = [self pillWithTitle:YTKACELocalized(@"Shuffle") symbol:@"shuffle"
                                       action:@selector(shuffleAll)];
-    self.arrangeButton = [self pillWithTitle:YTKACELocalized(@"Arrange A-Z")
-                                      symbol:@"textformat.abc"
+    self.arrangeButton = [self pillWithTitle:@"A-Z"
+                                      symbol:@"arrow.up.arrow.down"
                                       action:@selector(toggleArrange)];
+    self.arrangeButton.accessibilityLabel = YTKACELocalized(@"Arrange A-Z");
 
     UIStackView *pills = [[UIStackView alloc] initWithArrangedSubviews:@[
         self.playButton, self.shuffleButton, self.arrangeButton, [UIView new]
@@ -415,7 +457,7 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
     arrange.baseBackgroundColor = UIColor.tertiarySystemFillColor;
     arrange.baseForegroundColor = UIColor.labelColor;
     arrange.title = self.playlist.originalItems.count != 0
-        ? YTKACELocalized(@"Original order") : YTKACELocalized(@"Arrange A-Z");
+        ? YTKACELocalized(@"Original") : @"A-Z";
     self.arrangeButton.configuration = arrange;
 }
 
