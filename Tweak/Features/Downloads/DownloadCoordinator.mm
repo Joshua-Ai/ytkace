@@ -2118,7 +2118,29 @@ static YTKACEStreamOption *YTKACEPreferredAudio(NSArray<YTKACEStreamOption *> *o
                 YTKACEStoreMusicMetadata(destination, metadata);
             }
             if (artwork.length == 0) {
-                YTKACEDownloadLog(identifier, @"no album cover found");
+                // Last resort: square-crop the video thumbnail so the
+                // song still shows a square cover, not a wide thumb.
+                NSURL *thumbnailURL = job.thumbnailURL;
+                if (thumbnailURL == nil) {
+                    YTKACEDownloadLog(identifier, @"no album cover found");
+                    return;
+                }
+                [[NSURLSession.sharedSession dataTaskWithURL:thumbnailURL
+                    completionHandler:^(NSData *data,
+                        __unused NSURLResponse *response,
+                        __unused NSError *error) {
+                    NSData *square = YTKACESquareArtworkData(data);
+                    if (square.length == 0) return;
+                    [YTKACEFFmpegMuxer embedArtworkData:square
+                        mediaURL:destination
+                        completion:^(__unused NSError *embedError) {
+                            YTKACEAttachSponsorSegments(destination, videoID, author);
+                            YTKACEStoreMusicMetadata(destination, metadata);
+                            [NSNotificationCenter.defaultCenter
+                                postNotificationName:@"YTKACEDownloadLibraryChanged"
+                                              object:nil];
+                        }];
+                }] resume];
                 return;
             }
             [YTKACEFFmpegMuxer embedArtworkData:artwork mediaURL:destination
