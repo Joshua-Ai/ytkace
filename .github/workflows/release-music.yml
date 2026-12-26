@@ -40,13 +40,26 @@ jobs:
           with zipfile.ZipFile(src) as zin, zipfile.ZipFile("stamped.ipa", "w", zipfile.ZIP_DEFLATED) as zout:
               for item in zin.infolist():
                   data = zin.read(item.filename)
-                  if item.filename.startswith("Payload/") and item.filename.endswith(".app/Info.plist"):
+                  parts = item.filename.split("/")
+                  is_app = len(parts) == 3 and parts[0] == "Payload" and parts[1].endswith(".app") and parts[2] == "Info.plist"
+                  is_appex = len(parts) == 5 and parts[0] == "Payload" and parts[1].endswith(".app") and parts[2] == "PlugIns" and parts[3].endswith(".appex") and parts[4] == "Info.plist"
+                  if is_app or is_appex:
                       info = plistlib.loads(data)
+                      old_v = info.get("CFBundleVersion")
                       info["CFBundleVersion"] = os.environ["BUILD_VERSION"]
                       data = plistlib.dumps(info, fmt=plistlib.FMT_BINARY)
-                      print("CFBundleVersion ->", os.environ["BUILD_VERSION"])
+                      print(item.filename, old_v, "->", os.environ["BUILD_VERSION"])
                   zout.writestr(item, data)
           shutil.move("stamped.ipa", src)
+          # verify app + all appex match
+          with zipfile.ZipFile(src) as z:
+              vers={}
+              for n in z.namelist():
+                  parts=n.split("/")
+                  if (len(parts)==3 and parts[1].endswith(".app") and parts[2]=="Info.plist") or (len(parts)==5 and parts[2]=="PlugIns" and parts[3].endswith(".appex") and parts[4]=="Info.plist"):
+                      vers[n]=plistlib.loads(z.read(n)).get("CFBundleVersion")
+              print("VERIFY", vers)
+              assert vers and set(vers.values())=={os.environ["BUILD_VERSION"]}, vers
           PY
           fi
           gh release view "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
