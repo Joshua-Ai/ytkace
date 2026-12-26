@@ -9,6 +9,10 @@ on:
         description: Release tag
         required: true
         default: music-v1.0
+      build_version:
+        description: CFBundleVersion stamped into the IPA (must increase for SideStore updates)
+        required: false
+        default: ""
 permissions:
   contents: write
   actions: read
@@ -29,6 +33,22 @@ jobs:
           ls -lh artifact
           IPA=$(ls artifact/*.ipa | head -1)
           cp "$IPA" YTKACE-music-ios17.ipa
+          if [ -n "${{ inputs.build_version }}" ]; then
+            BUILD_VERSION="${{ inputs.build_version }}" python3 - <<'PY'
+          import os, plistlib, shutil, zipfile
+          src = "YTKACE-music-ios17.ipa"
+          with zipfile.ZipFile(src) as zin, zipfile.ZipFile("stamped.ipa", "w", zipfile.ZIP_DEFLATED) as zout:
+              for item in zin.infolist():
+                  data = zin.read(item.filename)
+                  if item.filename.startswith("Payload/") and item.filename.endswith(".app/Info.plist"):
+                      info = plistlib.loads(data)
+                      info["CFBundleVersion"] = os.environ["BUILD_VERSION"]
+                      data = plistlib.dumps(info, fmt=plistlib.FMT_BINARY)
+                      print("CFBundleVersion ->", os.environ["BUILD_VERSION"])
+                  zout.writestr(item, data)
+          shutil.move("stamped.ipa", src)
+          PY
+          fi
           gh release view "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" --target music-downloads \
               --title "YTKACE Music Downloads ${{ inputs.tag }}" \
