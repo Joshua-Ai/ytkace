@@ -1462,3 +1462,7 @@ This requires a YouTube restart to take effect.";
 "No matches" = "No matches";
 "Artist" = "Artist";
 "Album" = "Album";
+"Lyrics" = "Lyrics";
+"Loading lyrics…" = "Loading lyrics…";
+"No lyrics found for this song." = "No lyrics found for this song.";
+"Instrumental" = "Instrumental";
