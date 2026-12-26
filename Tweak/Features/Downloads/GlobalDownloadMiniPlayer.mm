@@ -152,6 +152,38 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
     return button;
 }
 
+// A normal YouTube watch/Shorts page on screen means the downloads mini
+// bar should get out of the way (it returns when leaving that page).
+static BOOL YTKACEWatchPageVisibleIn(UIViewController *controller, NSInteger depth) {
+    if (controller == nil || depth > 8) return NO;
+    NSString *name = NSStringFromClass(controller.class);
+    BOOL watch = [name containsString:@"YTWatchViewController"] ||
+        [name containsString:@"YTWatchLayerViewController"] ||
+        [name containsString:@"YTShortsPlayerViewController"] ||
+        [name containsString:@"ReelWatchViewController"];
+    if (watch && controller.view.window != nil && !controller.view.hidden &&
+        controller.view.alpha > 0.05) {
+        return YES;
+    }
+    if (YTKACEWatchPageVisibleIn(controller.presentedViewController, depth + 1)) return YES;
+    if ([controller isKindOfClass:UINavigationController.class]) {
+        return YTKACEWatchPageVisibleIn(
+            ((UINavigationController *)controller).visibleViewController, depth + 1);
+    }
+    if ([controller isKindOfClass:UITabBarController.class]) {
+        return YTKACEWatchPageVisibleIn(
+            ((UITabBarController *)controller).selectedViewController, depth + 1);
+    }
+    for (UIViewController *child in controller.childViewControllers) {
+        if (YTKACEWatchPageVisibleIn(child, depth + 1)) return YES;
+    }
+    return NO;
+}
+
+static BOOL YTKACEYouTubeWatchVisible(void) {
+    return YTKACEWatchPageVisibleIn(YTKACEGlobalWindow().rootViewController, 0);
+}
+
 @interface YTKACEGlobalDownloadMiniPlayer : NSObject <UIGestureRecognizerDelegate>
 @property(nonatomic, strong) UIView *card;
 @property(nonatomic, strong) UIView *content;
@@ -159,6 +191,7 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
 @property(nonatomic, strong) CAGradientLayer *shade;
 @property(nonatomic, strong) UIButton *playButton;
 @property(nonatomic, strong) UIButton *nextButton;
+@property(nonatomic, strong) UIButton *previousButton;
 @property(nonatomic, strong) UIButton *closeButton;
 @property(nonatomic, strong) UILabel *titleLabel;
 @property(nonatomic, strong) UILabel *artistLabel;
@@ -264,6 +297,9 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
     self.nextButton = YTKACEMiniButton(@"forward.end.fill", 16.0, self,
                                        @selector(playNext));
     [self.content addSubview:self.nextButton];
+    self.previousButton = YTKACEMiniButton(@"backward.end.fill", 16.0, self,
+                                           @selector(playPrevious));
+    [self.content addSubview:self.previousButton];
     self.titleLabel = [UILabel new];
     self.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
     self.titleLabel.textColor = UIColor.whiteColor;
@@ -378,6 +414,7 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
     self.titleLabel.hidden = !audio;
     self.artistLabel.hidden = !audio;
     self.nextButton.hidden = !audio;
+    self.previousButton.hidden = !audio;
     self.closeButton.hidden = audio;
     self.content.backgroundColor = audio
         ? [UIColor colorWithWhite:0.13 alpha:0.97] : UIColor.blackColor;
@@ -386,14 +423,16 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
         self.artworkView.frame = CGRectMake(7.0, (height - cover) / 2.0, cover, cover);
         self.artworkView.layer.cornerRadius = 6.0;
         self.artworkView.layer.masksToBounds = YES;
-        CGFloat buttons = 88.0;
+        CGFloat buttons = 132.0;
         CGFloat labelX = 7.0 + cover + 10.0;
         CGFloat labelWidth = MAX(40.0, width - labelX - buttons);
         BOOL hasArtist = self.artistLabel.text.length != 0;
         self.titleLabel.frame = CGRectMake(labelX, hasArtist ? 9.0 : 18.0,
                                            labelWidth, 20.0);
         self.artistLabel.frame = CGRectMake(labelX, 30.0, labelWidth, 17.0);
-        self.playButton.frame = CGRectMake(width - buttons, (height - 44.0) / 2.0,
+        self.previousButton.frame = CGRectMake(width - buttons, (height - 44.0) / 2.0,
+                                               44.0, 44.0);
+        self.playButton.frame = CGRectMake(width - 88.0, (height - 44.0) / 2.0,
                                            44.0, 44.0);
         self.nextButton.frame = CGRectMake(width - 44.0, (height - 44.0) / 2.0,
                                            44.0, 44.0);
@@ -421,8 +460,10 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
 }
 
 - (BOOL)shouldHideCard {
+    if (self.dismissing) return NO;
     return (YTKACEGlobalFullPlayerVisible() && !self.fullPlayerHiding) ||
-        [YTKACELibraryPiP sharedPiP].active;
+        [YTKACELibraryPiP sharedPiP].active ||
+        (self.audio && YTKACEYouTubeWatchVisible());
 }
 
 - (void)layoutCard {
@@ -468,8 +509,46 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
 }
 
 - (void)handlePan:(UIPanGestureRecognizer *)gesture {
-    if (self.audio) return;
     UIWindow *window = self.card.window;
+    if (self.audio) {
+        // Spotify-style: swipe the bar left/right to dismiss and stop.
+        if (window == nil) return;
+        CGPoint translation = [gesture translationInView:window];
+        if (gesture.state == UIGestureRecognizerStateBegan) {
+            self.interacting = YES;
+            self.panStartCenter = self.card.center;
+            return;
+        }
+        if (gesture.state == UIGestureRecognizerStateChanged) {
+            self.card.center = CGPointMake(self.panStartCenter.x + translation.x,
+                                           self.panStartCenter.y);
+            CGFloat fade = 1.0 - MIN(0.6, fabs(translation.x) / 300.0);
+            self.card.alpha = fade;
+            return;
+        }
+        if (gesture.state != UIGestureRecognizerStateEnded &&
+            gesture.state != UIGestureRecognizerStateCancelled) {
+            return;
+        }
+        CGPoint velocity = [gesture velocityInView:window];
+        if (gesture.state == UIGestureRecognizerStateEnded &&
+            (fabs(translation.x) > 80.0 || fabs(velocity.x) > 600.0)) {
+            CGFloat direction = (translation.x != 0.0 ? translation.x : velocity.x) < 0.0
+                ? -1.0 : 1.0;
+            [self dismissTowards:direction velocity:velocity];
+            return;
+        }
+        [UIView animateWithDuration:0.3 delay:0.0 usingSpringWithDamping:0.85
+              initialSpringVelocity:0.4 options:UIViewAnimationOptionAllowUserInteraction
+                         animations:^{
+            self.card.center = self.panStartCenter;
+            self.card.alpha = 1.0;
+        } completion:^(__unused BOOL finished) {
+            self.interacting = NO;
+            [self layoutCard];
+        }];
+        return;
+    }
     if (window == nil) return;
     CGPoint translation = [gesture translationInView:window];
     if (gesture.state == UIGestureRecognizerStateBegan) {
@@ -641,6 +720,10 @@ static UIButton *YTKACEMiniButton(NSString *symbol, CGFloat size, id target, SEL
 
 - (void)playNext {
     [YTKACEDownloadPlaybackSession.sharedSession playNext];
+}
+
+- (void)playPrevious {
+    [YTKACEDownloadPlaybackSession.sharedSession playPrevious];
 }
 
 - (void)closePlayback {
