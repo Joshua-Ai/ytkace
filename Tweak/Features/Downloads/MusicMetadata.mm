@@ -220,7 +220,7 @@ static void YTKACEFetchITunesArtwork(NSString *title, NSString *artist,
 void YTKACEFetchMusicArtwork(NSString *videoID, NSString *title,
                              NSString *artist,
                              void (^completion)(NSData *artwork,
-                                                NSDictionary *metadata)) {
+                                                NSDictionary<NSString *, NSString *> *metadata)) {
     void (^fallback)(void) = ^{
         YTKACEFetchITunesArtwork(title, artist, completion);
     };
