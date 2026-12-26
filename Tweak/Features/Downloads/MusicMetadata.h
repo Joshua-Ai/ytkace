@@ -34,4 +34,7 @@ void YTKACEFetchMusicArtwork(NSString *_Nullable videoID,
                              void (^completion)(NSData *_Nullable artwork,
                                                 NSDictionary<NSString *, NSString *> *metadata));
 
+// Center-crops image data to a square JPEG (nil if undecodable).
+NSData *_Nullable YTKACESquareArtworkData(NSData *_Nullable data);
+
 NS_ASSUME_NONNULL_END
