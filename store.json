@@ -17,12 +17,12 @@
       "category": "entertainment",
       "versions": [
         {
-          "version": "21.51.6",
-          "buildVersion": "21.51.6",
-          "date": "2026-12-26T18:06:44Z",
-          "localizedDescription": "Music Downloads v1.5: centred full player, smoother finger-following swipe-down minimise, Malayalam lyrics crash fix (Ethu Kari Raavilum / Ada Bommale). Synced lyrics, album covers, clean title/artist, Arrange A-Z, Spotify-style mini bar.",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.5/YTKACE-music-ios17.ipa",
-          "size": 145719758,
+          "version": "21.51.7",
+          "buildVersion": "21.51.7",
+          "date": "2026-12-26T18:20:50Z",
+          "localizedDescription": "Music Downloads v1.6: swipe down morphs the player directly into the mini bar (cover/title/controls shrink into it, real UI visible behind, no black void), tap mini bar expands back. Lyrics current line vertically centred, player content centred. Plus synced lyrics, album covers, clean title/artist, Arrange A-Z.",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.6/YTKACE-music-ios17.ipa",
+          "size": 145722898,
           "minOSVersion": "17.0"
         }
       ],
