@@ -501,8 +501,16 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         CMTimeGetSeconds(self.session.player.currentItem.duration);
     if (!isfinite(duration) || duration < 0.0) duration = 0.0;
     __weak YTKACEAudioPlayerController *weakSelf = self;
-    YTKACEFetchLyrics(YTKACEMusicTitleForURL(URL),
-                      YTKACEMusicArtistForURL(URL),
+    // Old downloads have no stored metadata: parse filename + channel
+    // (strips "- Topic", "(Official Video)", splits "Artist - Title")
+    // instead of searching LRCLIB with the raw filename.
+    NSDictionary *parsed = YTKACECleanMusicMetadata(
+        URL.lastPathComponent.stringByDeletingPathExtension,
+        YTKACEStoredChannelName(URL));
+    NSString *lyricsTitle = YTKACEStoredMusicMetadata(URL)[@"title"] ?: parsed[@"title"];
+    NSString *lyricsArtist = YTKACEStoredMusicMetadata(URL)[@"artist"] ?: parsed[@"artist"];
+    YTKACEFetchLyrics(lyricsTitle.length != 0 ? lyricsTitle : YTKACEMusicTitleForURL(URL),
+                      lyricsArtist,
                       YTKACEMusicAlbumForURL(URL), duration,
         ^(NSDictionary *lyrics) {
             YTKACEAudioPlayerController *self = weakSelf;
@@ -551,9 +559,11 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     if (index >= 0) {
         [rows addObject:[NSIndexPath indexPathForRow:index inSection:0]];
     }
-    if (rows.count != 0) {
-        [self.lyricsTable reloadRowsAtIndexPaths:rows
-            withRowAnimation:UITableViewRowAnimationNone];
+    // Restyle visible cells in place: reloading rows while scrolling
+    // made the old/new current lines overlap for a few frames.
+    for (NSIndexPath *path in rows) {
+        UITableViewCell *cell = [self.lyricsTable cellForRowAtIndexPath:path];
+        if (cell != nil) [self styleLyricCell:cell current:path.row == index];
     }
     if (index >= 0 && !self.lyricsTable.dragging &&
         !self.lyricsTable.decelerating) {
@@ -1191,6 +1201,31 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     cell.detail.text = channel.length != 0 ? [NSString stringWithFormat:@"%@  ·  %@", channel, time] : time;
 }
 
+- (void)styleLyricCell:(UITableViewCell *)cell current:(BOOL)current {
+    // Same point size for every line: changing size on highlight changed
+    // row height mid-scroll and lines overlapped. Weight/colour only.
+    cell.textLabel.font = [UIFont systemFontOfSize:19.0
+        weight:current ? UIFontWeightBold : UIFontWeightMedium];
+    cell.textLabel.textColor = current
+        ? UIColor.labelColor : UIColor.secondaryLabelColor;
+    cell.textLabel.alpha = current ? 1.0 : 0.75;
+}
+
+- (CGFloat)tableView:(UITableView *)tableView
+    heightForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (tableView != self.lyricsTable) return UITableViewAutomaticDimension;
+    // Fixed height per line, measured with the bold font so highlighting
+    // can never change layout.
+    NSString *text = self.lyricLines[(NSUInteger)indexPath.row][@"text"];
+    CGFloat width = MAX(tableView.bounds.size.width - 32.0, 100.0);
+    CGRect rect = [text boundingRectWithSize:CGSizeMake(width, CGFLOAT_MAX)
+        options:NSStringDrawingUsesLineFragmentOrigin
+        attributes:@{NSFontAttributeName:
+            [UIFont systemFontOfSize:19.0 weight:UIFontWeightBold]}
+        context:nil];
+    return ceil(rect.size.height) + 22.0;
+}
+
 - (UITableViewCell *)tableView:(UITableView *)tableView
          cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     if (tableView == self.lyricsTable) {
@@ -1203,10 +1238,9 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         cell.textLabel.text = self.lyricLines[(NSUInteger)indexPath.row][@"text"];
         cell.textLabel.numberOfLines = 0;
         cell.textLabel.textAlignment = NSTextAlignmentCenter;
-        cell.textLabel.font = [UIFont systemFontOfSize:current ? 21.0 : 17.0
-            weight:current ? UIFontWeightBold : UIFontWeightMedium];
-        cell.textLabel.textColor = current
-            ? UIColor.labelColor : UIColor.secondaryLabelColor;
+        cell.clipsToBounds = YES;
+        cell.contentView.clipsToBounds = YES;
+        [self styleLyricCell:cell current:current];
         return cell;
     }
     YTKACEQueueCell *cell = [tableView dequeueReusableCellWithIdentifier:@"YTKACEAudioQueueCell"
