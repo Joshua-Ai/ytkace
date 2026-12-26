@@ -220,14 +220,15 @@ void YTKACEFetchLyrics(NSString *title, NSString *artist, NSString *album,
     };
     // Try each candidate (exact get, then search), then a free-text
     // q search; stop early on a confident synced match.
-    __block void (^tryCandidate)(NSUInteger);
+    NSMutableDictionary *candidateHolder = [NSMutableDictionary dictionary];
     void (^finishSearch)(void) = ^{
         // Accept exact-title matches even if duration differs more
         // (intros/outros in downloaded audio); reject weak matches.
         if (bestScore > 45.0) bestLyrics = nil;
+        [candidateHolder removeAllObjects];
         storeAndFinish(bestLyrics);
     };
-    tryCandidate = ^(NSUInteger index) {
+    void (^tryCandidate)(NSUInteger) = ^(NSUInteger index) {
         if (bestScore <= 12.0 && bestLyrics[@"synced"] != nil) {
             finishSearch();
             return;
@@ -250,9 +251,11 @@ void YTKACEFetchLyrics(NSString *title, NSString *artist, NSString *album,
         });
         YTKACELyricsRequest(URL, ^(id json) {
             consider(json);
-            tryCandidate(index + 1);
+            void (^next)(NSUInteger) = candidateHolder[@"block"];
+            if (next != nil) next(index + 1);
         });
     };
+    candidateHolder[@"block"] = tryCandidate;
     void (^search)(void) = ^{ tryCandidate(0); };
 
     if (album.length != 0 && duration > 0.0 && artist.length != 0) {
