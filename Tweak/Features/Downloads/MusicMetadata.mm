@@ -147,6 +147,10 @@ static NSData *YTKACESquareJPEG(NSData *data) {
     return UIImageJPEGRepresentation(square, 0.9);
 }
 
+NSData *YTKACESquareArtworkData(NSData *data) {
+    return YTKACESquareJPEG(data);
+}
+
 static void YTKACEFetchImage(NSString *urlString,
                              void (^completion)(NSData *artwork)) {
     NSURL *URL = [NSURL URLWithString:urlString ?: @""];
@@ -165,6 +169,7 @@ static void YTKACEFetchImage(NSString *urlString,
 // when YouTube Music has nothing, and only on a confident title match.
 static void YTKACEFetchITunesArtwork(NSString *title, NSString *artist,
     void (^completion)(NSData *artwork, NSDictionary *metadata)) {
+    // (artist may be cleared on retry below)
     NSString *term = artist.length != 0
         ? [NSString stringWithFormat:@"%@ %@", artist, title] : title;
     NSURLComponents *components = [NSURLComponents
@@ -202,7 +207,12 @@ static void YTKACEFetchITunesArtwork(NSString *title, NSString *artist,
         NSString *artworkURL = best[@"artworkUrl100"];
         if (![artworkURL isKindOfClass:NSString.class] ||
             artworkURL.length == 0) {
-            completion(nil, @{});
+            // "Artist, Artist2 Title" searches often miss; retry title-only.
+            if (artist.length != 0) {
+                YTKACEFetchITunesArtwork(title, @"", completion);
+            } else {
+                completion(nil, @{});
+            }
             return;
         }
         artworkURL = [artworkURL stringByReplacingOccurrencesOfString:@"100x100"
@@ -220,7 +230,7 @@ static void YTKACEFetchITunesArtwork(NSString *title, NSString *artist,
 void YTKACEFetchMusicArtwork(NSString *videoID, NSString *title,
                              NSString *artist,
                              void (^completion)(NSData *artwork,
-                                                NSDictionary<NSString *, NSString *> *metadata)) {
+                                                NSDictionary *metadata)) {
     void (^fallback)(void) = ^{
         YTKACEFetchITunesArtwork(title, artist, completion);
     };
@@ -253,11 +263,17 @@ void YTKACEFetchMusicArtwork(NSString *videoID, NSString *title,
             ? json[@"videoDetails"] : nil;
         NSArray *thumbnails = [details isKindOfClass:NSDictionary.class]
             ? details[@"thumbnail"][@"thumbnails"] : nil;
+        // Prefer the largest square thumbnail; the largest overall is
+        // often a 16:9 video thumb even when square art is also present.
         NSDictionary *largest = nil;
         for (id item in thumbnails) {
             if (![item isKindOfClass:NSDictionary.class]) continue;
-            if (largest == nil ||
-                [item[@"width"] integerValue] > [largest[@"width"] integerValue]) {
+            NSInteger w = [item[@"width"] integerValue];
+            NSInteger h = [item[@"height"] integerValue];
+            if (w <= 0 || h <= 0 || fabs((double)w / (double)h - 1.0) > 0.05) {
+                continue;
+            }
+            if (largest == nil || w > [largest[@"width"] integerValue]) {
                 largest = item;
             }
         }
