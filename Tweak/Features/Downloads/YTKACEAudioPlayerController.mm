@@ -4,6 +4,7 @@
 #import "MediaArtwork.h"
 #import "MusicMetadata.h"
 #import "Lyrics.h"
+#import "GlobalDownloadMiniPlayer.h"
 #import "DownloadSponsor.h"
 #import "../../Settings/YTKACESettingsPages.h"
 #import "../../Runtime/Preferences.h"
@@ -189,13 +190,24 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 @property(nonatomic, copy) NSURL *lyricsURL;
 @property(nonatomic, assign) BOOL dismissingPlayer;
 @property(nonatomic, assign) CGFloat dismissOffset;
+@property(nonatomic, strong) UIView *backgroundView;
+@property(nonatomic, strong) UIView *morphCard;
+@property(nonatomic, strong) UIView *morphProgress;
+@property(nonatomic, strong) UIButton *previousButton;
+@property(nonatomic, strong) UIButton *nextButton;
+@property(nonatomic, strong) UIButton *shuffleButton;
+@property(nonatomic, assign) CGFloat morphProgressValue;
+@property(nonatomic, assign) BOOL didExpand;
 @end
 
 @implementation YTKACEAudioPlayerController
 
 - (void)applyTheme {
-    self.view.backgroundColor =
+    self.view.backgroundColor = UIColor.clearColor;
+    self.backgroundView.backgroundColor =
         YTKACEInterfaceBackgroundColor(self.traitCollection);
+    self.morphCard.backgroundColor =
+        [UIColor colorWithWhite:0.13 alpha:0.97];
     self.queuePanel.backgroundColor =
         YTKACEInterfaceSurfaceColor(self.traitCollection);
     self.miniArtwork.backgroundColor =
@@ -224,7 +236,11 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     self = [super initWithNibName:nil bundle:nil];
     if (self != nil) {
         self.session = session;
-        self.modalPresentationStyle = UIModalPresentationFullScreen;
+        // OverFullScreen keeps the presenting UI (downloads list / mini bar)
+// in the hierarchy, so swipe-down reveals the real UI behind the
+        // player instead of a black void.
+        self.modalPresentationStyle = UIModalPresentationOverFullScreen;
+        self.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
     }
     return self;
 }
@@ -261,6 +277,23 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     [super viewWillAppear:animated];
     [self applyTheme];
     [self.session play];
+    if (self.expandFromMini && !self.didExpand) {
+        [self.view layoutIfNeeded];
+        [self applyMorphProgress:1.0];
+    }
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    if (self.expandFromMini && !self.didExpand) {
+        self.didExpand = YES;
+        [UIView animateWithDuration:0.48 delay:0.0
+            usingSpringWithDamping:0.88 initialSpringVelocity:0.4
+            options:UIViewAnimationOptionAllowUserInteraction |
+                UIViewAnimationOptionBeginFromCurrentState
+            animations:^{ [self applyMorphProgress:0.0]; }
+            completion:nil];
+    }
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
@@ -303,6 +336,29 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 }
 
 - (void)buildPlayer {
+    self.backgroundView = [UIView new];
+    self.backgroundView.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:self.backgroundView];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.backgroundView.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [self.backgroundView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [self.backgroundView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [self.backgroundView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
+    ]];
+    // Card that the full player morphs into (the mini bar) on swipe-down.
+    self.morphCard = [UIView new];
+    self.morphCard.layer.cornerRadius = 16.0;
+    self.morphCard.layer.shadowColor = UIColor.blackColor.CGColor;
+    self.morphCard.layer.shadowOpacity = 0.35;
+    self.morphCard.layer.shadowRadius = 12.0;
+    self.morphCard.layer.shadowOffset = CGSizeMake(0.0, 4.0);
+    self.morphCard.alpha = 0.0;
+    self.morphCard.userInteractionEnabled = NO;
+    [self.view addSubview:self.morphCard];
+    self.morphProgress = [UIView new];
+    self.morphProgress.backgroundColor = UIColor.systemRedColor;
+    self.morphProgress.layer.cornerRadius = 1.0;
+    [self.morphCard addSubview:self.morphProgress];
     UIButton *minimize = [self symbolButton:@"chevron.down" size:17.0
         action:@selector(minimize)];
     UIButton *more = [self symbolButton:@"ellipsis" size:21.0
@@ -393,14 +449,17 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 
     self.repeatButton = [self symbolButton:@"repeat" size:19.0
         action:@selector(toggleRepeat)];
-    UIButton *previous = [self symbolButton:@"backward.end.fill" size:19.0
+    self.previousButton = [self symbolButton:@"backward.end.fill" size:19.0
         action:@selector(previous)];
+    UIButton *previous = self.previousButton;
     self.playButton = [self symbolButton:@"pause.fill" size:44.0
         action:@selector(togglePlayback)];
-    UIButton *next = [self symbolButton:@"forward.end.fill" size:19.0
+    self.nextButton = [self symbolButton:@"forward.end.fill" size:19.0
         action:@selector(next)];
-    UIButton *shuffle = [self symbolButton:@"shuffle" size:19.0
+    UIButton *next = self.nextButton;
+    self.shuffleButton = [self symbolButton:@"shuffle" size:19.0
         action:@selector(shuffleQueue)];
+    UIButton *shuffle = self.shuffleButton;
     UIStackView *controls = [[UIStackView alloc] initWithArrangedSubviews:@[
         self.repeatButton, previous, self.playButton, next, shuffle
     ]];
@@ -423,8 +482,8 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     artworkWidth.priority = UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
         [top.topAnchor constraintEqualToAnchor:safe.topAnchor constant:4.0],
-        [top.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:12.0],
-        [top.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-12.0],
+        [top.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16.0],
+        [top.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16.0],
         [top.heightAnchor constraintEqualToConstant:44.0],
         [self.artworkView.topAnchor constraintEqualToAnchor:top.bottomAnchor constant:12.0],
         [self.artworkView.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
@@ -438,12 +497,14 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         [self.channelLabel.leadingAnchor constraintEqualToAnchor:self.titleLabel.leadingAnchor],
         [self.channelLabel.trailingAnchor constraintEqualToAnchor:self.titleLabel.trailingAnchor],
         [self.slider.topAnchor constraintEqualToAnchor:self.channelLabel.bottomAnchor constant:10.0],
-        [self.slider.leadingAnchor constraintEqualToAnchor:self.titleLabel.leadingAnchor],
-        [self.slider.trailingAnchor constraintEqualToAnchor:self.titleLabel.trailingAnchor],
+        // Inset by the thumb radius so thumb edges align with the
+        // 24pt content column instead of sticking out past it.
+        [self.slider.leadingAnchor constraintEqualToAnchor:self.titleLabel.leadingAnchor constant:7.0],
+        [self.slider.trailingAnchor constraintEqualToAnchor:self.titleLabel.trailingAnchor constant:-7.0],
         [self.elapsedLabel.topAnchor constraintEqualToAnchor:self.slider.bottomAnchor constant:-2.0],
-        [self.elapsedLabel.leadingAnchor constraintEqualToAnchor:self.slider.leadingAnchor],
+        [self.elapsedLabel.leadingAnchor constraintEqualToAnchor:self.titleLabel.leadingAnchor],
         [self.durationLabel.topAnchor constraintEqualToAnchor:self.slider.bottomAnchor constant:-2.0],
-        [self.durationLabel.trailingAnchor constraintEqualToAnchor:self.slider.trailingAnchor],
+        [self.durationLabel.trailingAnchor constraintEqualToAnchor:self.titleLabel.trailingAnchor],
         [controls.topAnchor constraintEqualToAnchor:self.elapsedLabel.bottomAnchor constant:16.0],
         [controls.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:24.0],
         [controls.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-24.0],
@@ -472,6 +533,8 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     self.lyricsTable.estimatedRowHeight = 48.0;
     self.lyricsTable.showsVerticalScrollIndicator = NO;
     self.lyricsTable.contentInset = UIEdgeInsetsMake(60.0, 0.0, 60.0, 0.0);
+    self.lyricsTable.contentInsetAdjustmentBehavior =
+        UIScrollViewContentInsetAdjustmentNever;
     self.lyricsTable.translatesAutoresizingMaskIntoConstraints = NO;
     [self.lyricsTable registerClass:UITableViewCell.class
         forCellReuseIdentifier:@"YTKACELyricCell"];
@@ -580,7 +643,15 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         if (time <= current) index = i;
         else break;
     }
-    if (index == self.currentLyricIndex) return;
+    if (index == self.currentLyricIndex) {
+        if (index >= 0 && !self.lyricsTable.dragging &&
+            !self.lyricsTable.decelerating) {
+            [self.lyricsTable scrollToRowAtIndexPath:
+                [NSIndexPath indexPathForRow:index inSection:0]
+                atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+        }
+        return;
+    }
     NSInteger previous = self.currentLyricIndex;
     self.currentLyricIndex = index;
     NSMutableArray<NSIndexPath *> *rows = [NSMutableArray array];
@@ -982,6 +1053,16 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
+    // Half-panel insets so the current lyric line can sit exactly in
+    // the vertical centre, including the first and last lines.
+    CGFloat lyricsHeight = CGRectGetHeight(self.lyricsTable.bounds);
+    if (lyricsHeight > 0.0) {
+        CGFloat inset = MAX(60.0, lyricsHeight * 0.5 - 28.0);
+        if (fabs(self.lyricsTable.contentInset.top - inset) > 1.0) {
+            self.lyricsTable.contentInset =
+                UIEdgeInsetsMake(inset, 0.0, inset, 0.0);
+        }
+    }
     if (self.draggingQueue) return;
     CGFloat target = [self queueHeightForState:self.queueState];
     if (fabs(target - self.queueHeight.constant) > 0.5) {
@@ -1237,42 +1318,151 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     return gestureRecognizer.view == self.view;
 }
 
-- (void)applyDismissOffset:(CGFloat)offset {
-    CGFloat height = MAX(CGRectGetHeight(self.view.bounds), 1.0);
-    CGFloat progress = MIN(MAX(offset / height, 0.0), 1.0);
-    CGFloat scale = 1.0 - MIN(progress * 0.10, 0.08);
-    CGAffineTransform transform = CGAffineTransformMakeTranslation(0.0, offset);
-    transform = CGAffineTransformScale(transform, scale, scale);
-    self.view.transform = transform;
-    self.view.alpha = 1.0 - MIN(progress * 0.35, 0.30);
-    self.view.layer.cornerRadius = MIN(progress * 72.0, 28.0);
-    self.view.layer.masksToBounds = offset > 0.5;
-    self.dismissOffset = offset;
+
+- (CGRect)miniBarTargetFrame {
+    CGRect target = self.miniTargetFrame;
+    if (CGRectIsEmpty(target) || CGRectIsNull(target)) {
+        target = YTKACEMiniPlayerTargetFrame();
+    }
+    if (CGRectIsEmpty(target) || CGRectIsNull(target) ||
+        CGRectGetWidth(target) < 100.0) {
+        CGFloat width = CGRectGetWidth(self.view.bounds);
+        CGFloat height = CGRectGetHeight(self.view.bounds);
+        target = CGRectMake(10.0,
+            height - self.view.safeAreaInsets.bottom - 65.0,
+            width - 20.0, 58.0);
+    }
+    // Target is in window coordinates; player view fills the window.
+    return target;
+}
+
+static CGFloat YTKACELerp(CGFloat from, CGFloat to, CGFloat t) {
+    return from + (to - from) * t;
+}
+
+static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
+                                             CGFloat scale, CGFloat t) {
+    CGAffineTransform transform = CGAffineTransformMakeTranslation(
+        (to.x - from.x) * t, (to.y - from.y) * t);
+    CGFloat applied = YTKACELerp(1.0, scale, t);
+    return CGAffineTransformScale(transform, applied, applied);
+}
+
+// progress 0 = full player, 1 = collapsed into the mini bar.
+// Cover/title/artist/prev/play/next shrink into the mini-bar frame
+// while the background fades, revealing the real UI underneath.
+- (void)applyMorphProgress:(CGFloat)progress {
+    CGFloat p = MIN(MAX(progress, 0.0), 1.0);
+    self.morphProgressValue = p;
+    CGFloat e = p * p * (3.0 - 2.0 * p); // smoothstep
+    CGRect target = [self miniBarTargetFrame];
+    CGFloat fade = MAX(0.0, 1.0 - e * 1.7);
+
+    self.backgroundView.alpha = 1.0 - e;
+    self.topBar.alpha = fade;
+    self.slider.alpha = fade;
+    self.elapsedLabel.alpha = fade;
+    self.durationLabel.alpha = fade;
+    self.repeatButton.alpha = fade;
+    self.shuffleButton.alpha = fade;
+    self.queuePanel.alpha = fade;
+    self.queuePanel.transform =
+        CGAffineTransformMakeTranslation(0.0, e * 48.0);
+    if (self.lyricsVisible) {
+        self.lyricsPanel.alpha = fade;
+        self.artworkView.alpha = e;
+        self.titleLabel.alpha = e;
+        self.channelLabel.alpha = e;
+    } else {
+        self.artworkView.alpha = 1.0;
+        self.titleLabel.alpha = 1.0;
+        self.channelLabel.alpha = 1.0;
+    }
+
+    // Morph card: content column -> mini bar.
+    // Use centre+bounds: frame is undefined once transforms apply.
+    CGFloat columnTop = self.artworkView.center.y -
+        CGRectGetHeight(self.artworkView.bounds) * 0.5;
+    CGFloat columnBottom = self.controlsView.center.y +
+        CGRectGetHeight(self.controlsView.bounds) * 0.5;
+    CGRect column = CGRectMake(
+        self.titleLabel.center.x -
+            CGRectGetWidth(self.titleLabel.bounds) * 0.5,
+        columnTop,
+        CGRectGetWidth(self.titleLabel.bounds),
+        columnBottom - columnTop);
+    self.morphCard.frame = CGRectMake(
+        YTKACELerp(CGRectGetMinX(column), CGRectGetMinX(target), e),
+        YTKACELerp(CGRectGetMinY(column), CGRectGetMinY(target), e),
+        YTKACELerp(CGRectGetWidth(column), CGRectGetWidth(target), e),
+        YTKACELerp(CGRectGetHeight(column), CGRectGetHeight(target), e));
+    self.morphCard.alpha = MIN(1.0, e * 1.5);
+    self.morphCard.layer.cornerRadius = YTKACELerp(18.0, 12.0, e);
+    CGFloat ratio = self.slider.maximumValue > 0.0
+        ? self.slider.value / self.slider.maximumValue : 0.0;
+    CGFloat barWidth = CGRectGetWidth(self.morphCard.bounds) - 16.0;
+    self.morphProgress.frame = CGRectMake(8.0,
+        CGRectGetHeight(self.morphCard.bounds) - 3.0,
+        MAX(0.0, barWidth * ratio), 2.0);
+    self.morphProgress.alpha = e;
+
+    // Cover -> 44pt mini cover.
+    CGPoint coverFrom = self.lyricsVisible
+        ? self.lyricsPanel.center : self.artworkView.center;
+    CGPoint coverTo = CGPointMake(CGRectGetMinX(target) + 29.0,
+                                  CGRectGetMidY(target));
+    CGFloat coverScale = 44.0 / MAX(CGRectGetWidth(self.artworkView.bounds), 1.0);
+    self.artworkView.transform =
+        YTKACEMorphTransform(coverFrom, coverTo, coverScale, e);
+    self.artworkView.layer.cornerRadius = YTKACELerp(9.0, 6.0, e);
+
+    // Title/artist -> mini labels.
+    CGFloat labelWidth = MAX(40.0, CGRectGetWidth(target) - 61.0 - 132.0);
+    CGPoint titleTo = CGPointMake(
+        CGRectGetMinX(target) + 61.0 + labelWidth * 0.5,
+        CGRectGetMinY(target) + 19.0);
+    self.titleLabel.transform = YTKACEMorphTransform(
+        self.titleLabel.center, titleTo, 0.62, e);
+    CGPoint channelTo = CGPointMake(titleTo.x, CGRectGetMinY(target) + 38.0);
+    self.channelLabel.transform = YTKACEMorphTransform(
+        self.channelLabel.center, channelTo, 0.8, e);
+
+    // Prev/play/next -> mini controls.
+    struct { UIButton *button; CGFloat x; CGFloat scale; } controls[] = {
+        {self.previousButton, CGRectGetMaxX(target) - 110.0, 1.0},
+        {self.playButton, CGRectGetMaxX(target) - 66.0, 0.62},
+        {self.nextButton, CGRectGetMaxX(target) - 22.0, 1.0},
+    };
+    for (NSUInteger i = 0; i < 3; i++) {
+        UIButton *button = controls[i].button;
+        CGPoint from = [button.superview convertPoint:button.center
+                                               toView:self.view];
+        CGPoint to = CGPointMake(controls[i].x, CGRectGetMidY(target));
+        button.transform =
+            YTKACEMorphTransform(from, to, controls[i].scale, e);
+        button.alpha = 1.0;
+    }
+    if (p <= 0.0) {
+        self.view.transform = CGAffineTransformIdentity;
+        self.queuePanel.transform = CGAffineTransformIdentity;
+    }
 }
 
 - (void)resetDismissTransformAnimated:(BOOL)animated velocity:(CGFloat)velocity {
-    void (^reset)(void) = ^{
-        self.view.transform = CGAffineTransformIdentity;
-        self.view.alpha = 1.0;
-        self.view.layer.cornerRadius = 0.0;
-    };
     if (!animated) {
-        reset();
-        self.view.layer.masksToBounds = NO;
+        [self applyMorphProgress:0.0];
         self.dismissOffset = 0.0;
         return;
     }
-    CGFloat distance = MAX(fabs(self.dismissOffset), 1.0);
-    CGFloat springVelocity = MIN(MAX(fabs(velocity) / distance, 0.0), 3.0);
-    [UIView animateWithDuration:0.42 delay:0.0
-        usingSpringWithDamping:0.86 initialSpringVelocity:springVelocity
+    CGFloat distance = MAX(self.morphProgressValue, 0.05);
+    CGFloat springVelocity = MIN(MAX(fabs(velocity) / 900.0 / distance, 0.0), 3.0);
+    [UIView animateWithDuration:0.44 delay:0.0
+        usingSpringWithDamping:0.88 initialSpringVelocity:springVelocity
         options:UIViewAnimationOptionAllowUserInteraction |
             UIViewAnimationOptionBeginFromCurrentState
-        animations:reset completion:^(__unused BOOL finished) {
-            if (!self.dismissingPlayer) {
-                self.view.layer.masksToBounds = NO;
-                self.dismissOffset = 0.0;
-            }
+        animations:^{ [self applyMorphProgress:0.0]; }
+        completion:^(__unused BOOL finished) {
+            if (!self.dismissingPlayer) self.dismissOffset = 0.0;
         }];
 }
 
@@ -1289,8 +1479,16 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
             return;
         }
         CGFloat offset = translation.y;
-        if (offset < 0.0) offset = MAX(offset * 0.18, -14.0);
-        [self applyDismissOffset:offset];
+        self.dismissOffset = offset;
+        if (offset < 0.0) {
+            [self applyMorphProgress:0.0];
+            self.view.transform = CGAffineTransformMakeTranslation(
+                0.0, MAX(offset * 0.18, -14.0));
+        } else {
+            self.view.transform = CGAffineTransformIdentity;
+            // Finger-tracked morph into the mini bar.
+            [self applyMorphProgress:offset / 260.0];
+        }
     } else if (pan.state == UIGestureRecognizerStateEnded ||
                pan.state == UIGestureRecognizerStateCancelled ||
                pan.state == UIGestureRecognizerStateFailed) {
@@ -1298,11 +1496,12 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         CGFloat projected = offset + velocity.y * 0.22;
         BOOL shouldMinimise = pan.state == UIGestureRecognizerStateEnded &&
             fabs(translation.x) < MAX(offset, 60.0) &&
-            (offset > 110.0 || projected > 190.0 ||
-             (velocity.y > 750.0 && offset > 32.0));
+            (offset > 100.0 || projected > 180.0 ||
+             (velocity.y > 700.0 && offset > 30.0));
         if (shouldMinimise) {
             [self minimizeWithVelocity:velocity.y];
         } else {
+            self.view.transform = CGAffineTransformIdentity;
             [self resetDismissTransformAnimated:YES velocity:velocity.y];
         }
     }
@@ -1311,23 +1510,24 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 - (void)minimizeWithVelocity:(CGFloat)velocity {
     if (self.dismissingPlayer) return;
     self.dismissingPlayer = YES;
-    CGFloat height = CGRectGetHeight(self.view.bounds);
-    CGFloat remaining = MAX(height - self.dismissOffset, 1.0);
+    self.view.transform = CGAffineTransformIdentity;
+    CGFloat remaining = MAX(1.0 - self.morphProgressValue, 0.05);
     NSTimeInterval duration = velocity > 100.0
-        ? MIN(MAX(remaining / velocity, 0.24), 0.46) : 0.38;
-    CGFloat springVelocity = MIN(MAX(velocity / remaining, 0.0), 3.0);
+        ? MIN(MAX(remaining * 320.0 / velocity, 0.26), 0.48) : 0.42;
+    CGFloat springVelocity = MIN(MAX(velocity / 900.0 / remaining, 0.0), 3.0);
     [UIView animateWithDuration:duration delay:0.0
         usingSpringWithDamping:0.92 initialSpringVelocity:springVelocity
         options:UIViewAnimationOptionBeginFromCurrentState |
-            UIViewAnimationOptionCurveEaseIn
-        animations:^{
-            [self applyDismissOffset:height];
-            self.view.alpha = 0.0;
-        } completion:^(__unused BOOL finished) {
+            UIViewAnimationOptionAllowUserInteraction
+        animations:^{ [self applyMorphProgress:1.0]; }
+        completion:^(__unused BOOL finished) {
             dispatch_block_t handler = self.minimizeHandler;
+            // Morph card now sits exactly on the mini bar; swapping to
+            // the real mini bar is seamless.
             [self dismissViewControllerAnimated:NO completion:^{
-                [self resetDismissTransformAnimated:NO velocity:0.0];
+                [self applyMorphProgress:0.0];
                 self.dismissingPlayer = NO;
+                self.didExpand = NO;
                 if (handler != nil) handler();
             }];
         }];
