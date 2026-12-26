@@ -1,6 +1,7 @@
 #import "../Features/Interface/OpenLink.h"
 #import "YTKACEDownloadPlaylistController.h"
 #import "../Features/Downloads/DownloadPlaylists.h"
+#import "../Features/Downloads/MusicMetadata.h"
 #import "../Features/Downloads/DownloadLog.h"
 #import "../Runtime/Localization.h"
 #import "../Runtime/Preferences.h"
@@ -252,6 +253,7 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
 @property(nonatomic, strong) UIButton *backButton;
 @property(nonatomic, strong) UIButton *playButton;
 @property(nonatomic, strong) UIButton *shuffleButton;
+@property(nonatomic, strong) UIButton *arrangeButton;
 @property(nonatomic, strong) UIButton *moreButton;
 @property(nonatomic, strong) UITableView *tableView;
 @property(nonatomic, strong) UIView *emptyView;
@@ -309,9 +311,12 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
                                    action:@selector(playAll)];
     self.shuffleButton = [self pillWithTitle:YTKACELocalized(@"Shuffle") symbol:@"shuffle"
                                       action:@selector(shuffleAll)];
+    self.arrangeButton = [self pillWithTitle:YTKACELocalized(@"Arrange A-Z")
+                                      symbol:@"textformat.abc"
+                                      action:@selector(toggleArrange)];
 
     UIStackView *pills = [[UIStackView alloc] initWithArrangedSubviews:@[
-        self.playButton, self.shuffleButton, [UIView new]
+        self.playButton, self.shuffleButton, self.arrangeButton, [UIView new]
     ]];
     pills.spacing = 8.0;
     pills.alignment = UIStackViewAlignmentCenter;
@@ -406,6 +411,12 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
     shuffle.baseBackgroundColor = UIColor.tertiarySystemFillColor;
     shuffle.baseForegroundColor = UIColor.labelColor;
     self.shuffleButton.configuration = shuffle;
+    UIButtonConfiguration *arrange = self.arrangeButton.configuration;
+    arrange.baseBackgroundColor = UIColor.tertiarySystemFillColor;
+    arrange.baseForegroundColor = UIColor.labelColor;
+    arrange.title = self.playlist.originalItems.count != 0
+        ? YTKACELocalized(@"Original order") : YTKACELocalized(@"Arrange A-Z");
+    self.arrangeButton.configuration = arrange;
 }
 
 - (void)libraryChanged:(NSNotification *)notification {
@@ -446,6 +457,8 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
     self.emptyView.hidden = URLs.count != 0;
     self.playButton.enabled = URLs.count != 0;
     self.shuffleButton.enabled = URLs.count > 1;
+    self.arrangeButton.enabled = URLs.count > 1;
+    [self applyTheme];
     [self.tableView reloadData];
 }
 
@@ -468,6 +481,21 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
                    withObjectAtIndex:(NSUInteger)arc4random_uniform((uint32_t)index + 1)];
     }
     self.playHandler(queue, 0, self.playlist.title);
+}
+
+- (void)toggleArrange {
+    YTKACEDownloadPlaylistStore *store = YTKACEDownloadPlaylistStore.sharedStore;
+    if (self.playlist.originalItems.count != 0) {
+        [store restoreOriginalOrderOfPlaylist:self.playlist];
+    } else {
+        NSMutableDictionary<NSString *, NSString *> *titles =
+            [NSMutableDictionary dictionary];
+        for (NSUInteger index = 0; index < self.keys.count; index++) {
+            titles[self.keys[index]] = YTKACEMusicTitleForURL(self.URLs[index]);
+        }
+        [store arrangePlaylistAlphabetically:self.playlist titles:titles];
+    }
+    [self reload];
 }
 
 - (void)addVideos {

@@ -3,6 +3,7 @@
 #import "../../YTKACE.h"
 #import "DownloadLog.h"
 #import "DownloadSponsor.h"
+#import "MusicMetadata.h"
 #import "DownloadProgressView.h"
 #import "FFmpegMuxer.h"
 #import "SABRDownloader.h"
@@ -1550,9 +1551,21 @@ static YTKACEStreamOption *YTKACEPreferredAudio(NSArray<YTKACEStreamOption *> *o
     id response = self.playerResponse;
     YTKACEDownloadJob *job = [YTKACEDownloadJob new];
     job.identifier = NSUUID.UUID.UUIDString;
-    job.title = [self safeFilename:
-        [YTKACEStreamResolver titleFromPlayerResponse:response]];
     job.author = [YTKACEStreamResolver authorFromPlayerResponse:response];
+    if (audioOnly) {
+        // Explicit "Download Audio" choice: treat it as a song. Clean
+        // title/artist, filed as "Artist - Title".
+        NSDictionary *music = YTKACECleanMusicMetadata(
+            [YTKACEStreamResolver titleFromPlayerResponse:response], job.author);
+        NSString *songTitle = music[@"title"];
+        NSString *artist = music[@"artist"];
+        job.title = [self safeFilename:artist.length != 0 && songTitle.length != 0
+            ? [NSString stringWithFormat:@"%@ - %@", artist, songTitle]
+            : (songTitle ?: [YTKACEStreamResolver titleFromPlayerResponse:response])];
+    } else {
+        job.title = [self safeFilename:
+            [YTKACEStreamResolver titleFromPlayerResponse:response]];
+    }
     job.videoID = [YTKACEStreamResolver videoIDFromPlayerResponse:response] ?: @"";
     job.thumbnailURL = [YTKACEStreamResolver thumbnailURLFromPlayerResponse:response];
     job.category = audioOnly ? @"Audio" : category;
@@ -2088,6 +2101,41 @@ static YTKACEStreamOption *YTKACEPreferredAudio(NSArray<YTKACEStreamOption *> *o
     NSString *videoID = job.videoID;
     NSString *author = job.author;
     YTKACEAttachSponsorSegments(destination, videoID, author);
+    if (job.audioOnly) {
+        // Song: clean metadata + square album cover from YouTube Music
+        // (keyless iTunes fallback), embedded like the thumbnail was.
+        NSDictionary *music = YTKACECleanMusicMetadata(
+            [YTKACEStreamResolver titleFromPlayerResponse:job.playerResponse],
+            author);
+        NSMutableDictionary *metadata = [music mutableCopy];
+        YTKACEStoreMusicMetadata(destination, metadata);
+        NSString *identifier = job.identifier;
+        YTKACEFetchMusicArtwork(videoID, music[@"title"] ?: job.title,
+                                music[@"artist"],
+            ^(NSData *artwork, NSDictionary *extra) {
+            if (extra.count != 0) {
+                [metadata addEntriesFromDictionary:extra];
+                YTKACEStoreMusicMetadata(destination, metadata);
+            }
+            if (artwork.length == 0) {
+                YTKACEDownloadLog(identifier, @"no album cover found");
+                return;
+            }
+            [YTKACEFFmpegMuxer embedArtworkData:artwork mediaURL:destination
+                completion:^(NSError *embedError) {
+                    YTKACEDownloadLog(identifier, @"album cover %@",
+                        embedError == nil ? @"embedded"
+                                          : embedError.localizedDescription);
+                    // Embedding rewrites the file; restore xattr metadata.
+                    YTKACEAttachSponsorSegments(destination, videoID, author);
+                    YTKACEStoreMusicMetadata(destination, metadata);
+                    [NSNotificationCenter.defaultCenter
+                        postNotificationName:@"YTKACEDownloadLibraryChanged"
+                                      object:nil];
+                }];
+        });
+        return;
+    }
     if (job.thumbnailURL == nil) return;
     NSURL *imageURL = [base URLByAppendingPathExtension:@"jpg"];
     NSString *identifier = job.identifier;

@@ -12,6 +12,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, assign) BOOL downloaded;
 @property(nonatomic, strong) NSDate *created;
 @property(nonatomic, strong) NSMutableArray<NSString *> *items;
+// Order before "Arrange A-Z" was applied; nil when not arranged.
+@property(nonatomic, strong, nullable) NSMutableArray<NSString *> *originalItems;
 @end
 
 @interface YTKACEDownloadPlaylistStore : NSObject
@@ -36,6 +38,12 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)addKeys:(NSArray<NSString *> *)keys toPlaylist:(YTKACEDownloadPlaylist *)playlist;
 - (void)removeKey:(NSString *)key fromPlaylist:(YTKACEDownloadPlaylist *)playlist;
 - (void)setItems:(NSArray<NSString *> *)items forPlaylist:(YTKACEDownloadPlaylist *)playlist;
+// "Arrange A-Z": remembers the current order (first time only), then sorts
+// items by the title each key resolves to. Restore puts the remembered
+// order back, keeping anything added since at the end.
+- (void)arrangePlaylistAlphabetically:(YTKACEDownloadPlaylist *)playlist
+                               titles:(NSDictionary<NSString *, NSString *> *)titles;
+- (void)restoreOriginalOrderOfPlaylist:(YTKACEDownloadPlaylist *)playlist;
 - (void)moveItemInPlaylist:(YTKACEDownloadPlaylist *)playlist
                  fromIndex:(NSUInteger)from
                    toIndex:(NSUInteger)to;

@@ -2,6 +2,7 @@
 #import "DownloadSponsor.h"
 #import "DownloadLog.h"
 #import "MediaArtwork.h"
+#import "MusicMetadata.h"
 #import "../../Runtime/Preferences.h"
 
 #import <AVFoundation/AVFoundation.h>
@@ -76,6 +77,7 @@ void YTKACEDeleteDownloadedFile(NSURL *URL) {
         @"items": self.items ?: @[]
     } mutableCopy];
     if (self.youtubeID.length != 0) value[@"youtube"] = self.youtubeID;
+    if (self.originalItems.count != 0) value[@"originalItems"] = self.originalItems;
     return value;
 }
 
@@ -96,6 +98,16 @@ void YTKACEDeleteDownloadedFile(NSURL *URL) {
                 [playlist.items addObject:item];
             }
         }
+    }
+    if ([value[@"originalItems"] isKindOfClass:NSArray.class]) {
+        playlist.originalItems = [NSMutableArray array];
+        for (id item in value[@"originalItems"]) {
+            if ([item isKindOfClass:NSString.class] &&
+                ![playlist.originalItems containsObject:item]) {
+                [playlist.originalItems addObject:item];
+            }
+        }
+        if (playlist.originalItems.count == 0) playlist.originalItems = nil;
     }
     return playlist;
 }
@@ -250,6 +262,38 @@ void YTKACEDeleteDownloadedFile(NSURL *URL) {
     [self save];
 }
 
+- (void)arrangePlaylistAlphabetically:(YTKACEDownloadPlaylist *)playlist
+                               titles:(NSDictionary<NSString *, NSString *> *)titles {
+    if (playlist.items.count < 2) return;
+    if (playlist.originalItems.count == 0) {
+        playlist.originalItems = [playlist.items mutableCopy];
+    }
+    [playlist.items sortUsingComparator:^NSComparisonResult(NSString *left,
+                                                             NSString *right) {
+        NSString *a = titles[left] ?: left;
+        NSString *b = titles[right] ?: right;
+        return [a localizedCaseInsensitiveCompare:b];
+    }];
+    [self save];
+}
+
+- (void)restoreOriginalOrderOfPlaylist:(YTKACEDownloadPlaylist *)playlist {
+    if (playlist.originalItems.count == 0) return;
+    NSMutableArray<NSString *> *restored = [NSMutableArray array];
+    for (NSString *key in playlist.originalItems) {
+        if ([playlist.items containsObject:key] &&
+            ![restored containsObject:key]) {
+            [restored addObject:key];
+        }
+    }
+    for (NSString *key in playlist.items) {
+        if (![restored containsObject:key]) [restored addObject:key];
+    }
+    playlist.items = restored;
+    playlist.originalItems = nil;
+    [self save];
+}
+
 - (void)moveItemInPlaylist:(YTKACEDownloadPlaylist *)playlist
                  fromIndex:(NSUInteger)from
                    toIndex:(NSUInteger)to {
@@ -283,6 +327,16 @@ void YTKACEDeleteDownloadedFile(NSURL *URL) {
     NSString *replacement = destination == nil ? nil : [self keyForURL:destination];
     BOOL changed = NO;
     for (YTKACEDownloadPlaylist *playlist in self.storage) {
+        NSUInteger originalIndex = [playlist.originalItems indexOfObject:old];
+        if (originalIndex != NSNotFound) {
+            if (replacement.length != 0 &&
+                ![playlist.originalItems containsObject:replacement]) {
+                playlist.originalItems[originalIndex] = replacement;
+            } else {
+                [playlist.originalItems removeObjectAtIndex:originalIndex];
+            }
+            changed = YES;
+        }
         NSUInteger index = [playlist.items indexOfObject:old];
         if (index == NSNotFound) continue;
         if (replacement.length != 0 && ![playlist.items containsObject:replacement]) {
@@ -424,6 +478,11 @@ void YTKACELoadMediaInfo(NSURL *URL, void (^completion)(NSDictionary *info)) {
         if (thumb != nil) info[@"thumb"] = thumb;
         NSString *channel = YTKACEStoredChannelName(URL);
         if (channel.length != 0) info[@"channel"] = channel;
+        info[@"title"] = YTKACEMusicTitleForURL(URL);
+        NSString *artist = YTKACEMusicArtistForURL(URL);
+        if (artist.length != 0) info[@"artist"] = artist;
+        NSString *album = YTKACEMusicAlbumForURL(URL);
+        if (album.length != 0) info[@"album"] = album;
         dispatch_async(dispatch_get_main_queue(), ^{
             [YTKACEMediaInfoCache() setObject:info forKey:key];
             NSArray *callbacks = pending[key];

@@ -15,6 +15,7 @@
 #import "../Features/Downloads/DownloadSponsor.h"
 #import "../Features/Downloads/DownloadProgressView.h"
 #import "../Features/Downloads/DownloadPlaylists.h"
+#import "../Features/Downloads/MusicMetadata.h"
 #import "YTKACEDownloadPlaylistController.h"
 
 #import <AVFoundation/AVFoundation.h>
@@ -573,10 +574,12 @@ static NSString *YTKACEFileDetailsText(NSURL *URL, long long size) {
 
 @interface YTKACEDownloadsController ()
     <UICollectionViewDataSource, UICollectionViewDelegateFlowLayout,
-     UIGestureRecognizerDelegate>
+     UIGestureRecognizerDelegate, UISearchBarDelegate>
 @property(nonatomic, strong) UIStackView *controlBar;
 @property(nonatomic, strong) UILabel *libraryTitleLabel;
 @property(nonatomic, strong) UISegmentedControl *segmentedControl;
+@property(nonatomic, strong) UISearchBar *searchBar;
+@property(nonatomic, copy) NSString *searchQuery;
 @property(nonatomic, strong) UICollectionView *collectionView;
 @property(nonatomic, strong) UILabel *emptyLabel;
 @property(nonatomic, strong) UIButton *libraryButton;
@@ -659,9 +662,15 @@ static void YTKACEStoreMode(NSString *field, NSInteger segment, NSInteger mode) 
     NSInteger tab = MAX(0, MIN([storedTab integerValue], YTKACEPlaylistsSegment));
     self.segmentedControl.selectedSegmentIndex = tab;
     self.layoutMode = YTKACEStoredMode(@"Layout", tab, 3);
-    self.sortMode = YTKACEStoredMode(@"Sort", tab, 4);
+    self.sortMode = YTKACEStoredMode(@"Sort", tab, 6);
     [self.segmentedControl addTarget:self action:@selector(segmentChanged)
                     forControlEvents:UIControlEventValueChanged];
+    self.searchBar = [UISearchBar new];
+    self.searchBar.delegate = self;
+    self.searchBar.placeholder = YTKACELocalized(@"Search downloads");
+    self.searchBar.searchBarStyle = UISearchBarStyleMinimal;
+    self.searchBar.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    self.searchBar.translatesAutoresizingMaskIntoConstraints = NO;
 
     UIButton *settingsButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.libraryButton = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -731,6 +740,7 @@ static void YTKACEStoreMode(NSString *field, NSInteger segment, NSInteger mode) 
     [self.view addSubview:self.libraryTitleLabel];
     [self.view addSubview:self.controlBar];
     [self.view addSubview:self.segmentedControl];
+    [self.view addSubview:self.searchBar];
     [self.view addSubview:self.collectionView];
     [self.view addSubview:self.emptyLabel];
     UILayoutGuide *safeArea = self.view.safeAreaLayoutGuide;
@@ -746,7 +756,11 @@ static void YTKACEStoreMode(NSString *field, NSInteger segment, NSInteger mode) 
         [self.segmentedControl.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:14.0],
         [self.segmentedControl.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-14.0],
         [self.segmentedControl.heightAnchor constraintEqualToConstant:32.0],
-        [self.collectionView.topAnchor constraintEqualToAnchor:self.segmentedControl.bottomAnchor constant:8.0],
+        [self.searchBar.topAnchor constraintEqualToAnchor:self.segmentedControl.bottomAnchor constant:4.0],
+        [self.searchBar.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:6.0],
+        [self.searchBar.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-6.0],
+        [self.searchBar.heightAnchor constraintEqualToConstant:44.0],
+        [self.collectionView.topAnchor constraintEqualToAnchor:self.searchBar.bottomAnchor constant:4.0],
         [self.collectionView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [self.collectionView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [self.collectionView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
@@ -777,7 +791,10 @@ static void YTKACEStoreMode(NSString *field, NSInteger segment, NSInteger mode) 
     NSArray *newIDs = [jobs valueForKey:@"identifier"];
     self.jobs = jobs;
     if (![oldIDs isEqualToArray:newIDs]) {
-        self.emptyLabel.hidden = self.entries.count != 0 || self.jobs.count != 0;
+        if (self.searchQuery.length != 0 && self.entries.count == 0) {
+        self.emptyLabel.text = YTKACELocalized(@"No matches");
+    }
+    self.emptyLabel.hidden = self.entries.count != 0 || self.jobs.count != 0;
         self.collectionView.hidden = self.entries.count == 0 && self.jobs.count == 0;
         [self.collectionView.collectionViewLayout invalidateLayout];
         [self.collectionView reloadData];
@@ -1030,7 +1047,57 @@ referenceSizeForHeaderInSection:(NSInteger)section {
     if ([entry isKindOfClass:YTKACEDownloadPlaylist.class]) {
         return ((YTKACEDownloadPlaylist *)entry).title ?: @"";
     }
-    return ((NSURL *)entry).lastPathComponent;
+    return YTKACEMusicTitleForURL((NSURL *)entry);
+}
+
+- (NSString *)sortArtistForEntry:(id)entry {
+    if ([entry isKindOfClass:YTKACEDownloadPlaylist.class]) {
+        return ((YTKACEDownloadPlaylist *)entry).title ?: @"";
+    }
+    return YTKACEMusicArtistForURL((NSURL *)entry) ?: @"";
+}
+
+- (NSString *)sortAlbumForEntry:(id)entry {
+    if ([entry isKindOfClass:YTKACEDownloadPlaylist.class]) {
+        return ((YTKACEDownloadPlaylist *)entry).title ?: @"";
+    }
+    NSURL *URL = (NSURL *)entry;
+    return YTKACEMusicAlbumForURL(URL) ?: (YTKACEMusicArtistForURL(URL) ?: @"");
+}
+
+- (BOOL)entryMatchesSearch:(id)entry {
+    NSString *query = [self.searchQuery stringByTrimmingCharactersInSet:
+        NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (query.length == 0) return YES;
+    NSMutableArray<NSString *> *fields = [NSMutableArray array];
+    if ([entry isKindOfClass:YTKACEDownloadPlaylist.class]) {
+        [fields addObject:((YTKACEDownloadPlaylist *)entry).title ?: @""];
+    } else {
+        NSURL *URL = (NSURL *)entry;
+        [fields addObject:YTKACEMusicTitleForURL(URL)];
+        [fields addObject:URL.lastPathComponent ?: @""];
+        NSString *artist = YTKACEMusicArtistForURL(URL);
+        if (artist.length != 0) [fields addObject:artist];
+        NSString *album = YTKACEMusicAlbumForURL(URL);
+        if (album.length != 0) [fields addObject:album];
+    }
+    for (NSString *field in fields) {
+        if ([field rangeOfString:query
+                         options:NSCaseInsensitiveSearch].location != NSNotFound) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+- (void)searchBar:(UISearchBar *)searchBar textDidChange:(NSString *)searchText {
+    (void)searchBar;
+    self.searchQuery = searchText;
+    [self reloadFiles];
+}
+
+- (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar {
+    [searchBar resignFirstResponder];
 }
 
 - (void)reloadFiles {
@@ -1061,8 +1128,26 @@ referenceSizeForHeaderInSection:(NSInteger)section {
     for (NSURL *URL in contents) {
         if (![grouped containsObject:URL.path]) [entries addObject:URL];
     }
+    if (self.searchQuery.length != 0) {
+        NSMutableArray *matched = [NSMutableArray array];
+        for (id entry in entries) {
+            if ([self entryMatchesSearch:entry]) [matched addObject:entry];
+        }
+        entries = matched;
+    }
     NSInteger sortMode = self.sortMode;
     [entries sortUsingComparator:^NSComparisonResult(id left, id right) {
+        if (sortMode >= 4) {
+            NSString *a = sortMode == 4 ? [self sortArtistForEntry:left]
+                                        : [self sortAlbumForEntry:left];
+            NSString *b = sortMode == 4 ? [self sortArtistForEntry:right]
+                                        : [self sortAlbumForEntry:right];
+            NSComparisonResult result =
+                [a localizedCaseInsensitiveCompare:b];
+            if (result != NSOrderedSame) return result;
+            return [[self sortNameForEntry:left]
+                localizedCaseInsensitiveCompare:[self sortNameForEntry:right]];
+        }
         if (sortMode >= 2) {
             NSComparisonResult result = [[self sortNameForEntry:left]
                 localizedCaseInsensitiveCompare:[self sortNameForEntry:right]];
@@ -1081,6 +1166,9 @@ referenceSizeForHeaderInSection:(NSInteger)section {
     self.addPlaylistButton.hidden = segment != YTKACEPlaylistsSegment;
     self.emptyLabel.text = segment == YTKACEPlaylistsSegment
         ? YTKACELocalized(@"No playlists") : YTKACELocalized(@"No Downloads");
+    if (self.searchQuery.length != 0 && self.entries.count == 0) {
+        self.emptyLabel.text = YTKACELocalized(@"No matches");
+    }
     self.emptyLabel.hidden = self.entries.count != 0 || self.jobs.count != 0;
     self.collectionView.hidden = self.entries.count == 0 && self.jobs.count == 0;
     [self.collectionView reloadData];
@@ -1090,7 +1178,7 @@ referenceSizeForHeaderInSection:(NSInteger)section {
     NSInteger tab = self.segmentedControl.selectedSegmentIndex;
     YTKACESetPreferenceObject(@"YTKACE.Preference.Downloads.SelectedSegment", @(tab));
     self.layoutMode = YTKACEStoredMode(@"Layout", tab, 3);
-    self.sortMode = YTKACEStoredMode(@"Sort", tab, 4);
+    self.sortMode = YTKACEStoredMode(@"Sort", tab, 6);
     [self applyLayoutButtonImage];
     [self applySortButtonImage];
     [self.collectionView.collectionViewLayout invalidateLayout];
@@ -1145,15 +1233,16 @@ referenceSizeForHeaderInSection:(NSInteger)section {
     NSArray<NSString *> *titles = @[
         YTKACELocalized(@"Cards"), YTKACELocalized(@"List"),
         YTKACELocalized(@"Grid"), YTKACELocalized(@"Newest"),
-        YTKACELocalized(@"Oldest"), YTKACELocalized(@"A-Z"), YTKACELocalized(@"Z-A")
+        YTKACELocalized(@"Oldest"), YTKACELocalized(@"A-Z"), YTKACELocalized(@"Z-A"),
+        YTKACELocalized(@"Artist"), YTKACELocalized(@"Album")
     ];
     NSArray<NSString *> *symbols = @[
         @"rectangle.grid.1x2", @"list.bullet", @"square.grid.2x2",
         @"clock.arrow.circlepath", @"clock.arrow.2.circlepath",
-        @"arrow.down", @"arrow.up"
+        @"arrow.down", @"arrow.up", @"music.mic", @"square.stack"
     ];
     NSMutableArray *actions = [NSMutableArray array];
-    for (NSInteger index = 0; index < 7; index++) {
+    for (NSInteger index = 0; index < 9; index++) {
         BOOL selected = index < 3 ? self.layoutMode == index
                                   : self.sortMode == index - 3;
         NSString *title = titles[(NSUInteger)index];
@@ -1219,14 +1308,16 @@ referenceSizeForHeaderInSection:(NSInteger)section {
 
     NSArray<NSString *> *sortTitles = @[
         YTKACELocalized(@"Newest"), YTKACELocalized(@"Oldest"),
-        YTKACELocalized(@"A-Z"), YTKACELocalized(@"Z-A")
+        YTKACELocalized(@"A-Z"), YTKACELocalized(@"Z-A"),
+        YTKACELocalized(@"Artist"), YTKACELocalized(@"Album")
     ];
     NSArray<NSString *> *sortSymbols = @[
         @"arrow.down.to.line.circle", @"arrow.up.to.line.circle",
-        @"textformat.abc", @"textformat.abc"
+        @"textformat.abc", @"textformat.abc",
+        @"music.mic", @"square.stack"
     ];
     NSMutableArray<UIMenuElement *> *sortActions = [NSMutableArray array];
-    for (NSInteger mode = 0; mode < 4; mode++) {
+    for (NSInteger mode = 0; mode < 6; mode++) {
         UIImage *sortImage = [UIImage systemImageNamed:sortSymbols[(NSUInteger)mode]];
         if (mode == 3 && sortImage != nil) {
             sortImage = [UIImage imageWithCGImage:sortImage.CGImage
@@ -1330,7 +1421,9 @@ minimumInteritemSpacingForSectionAtIndex:(NSInteger)section {
     cell.playlistDetail = nil;
     cell.representedPath = url.path;
     cell.watchedRatio = YTKACEDownloadProgressRatio(url);
-    cell.nameLabel.text = url.lastPathComponent.stringByDeletingPathExtension;
+    cell.nameLabel.text = [url.path containsString:@"/Downloads/Audio/"]
+        ? YTKACEMusicTitleForURL(url)
+        : url.lastPathComponent.stringByDeletingPathExtension;
     cell.metadataLabel.text = YTKACEFileDetailsText(url, size.longLongValue);
     if (![cell.representedPath isEqualToString:url.path] || [self.metadataCache objectForKey:url.path] == nil) {
         cell.thumbnailView.image = nil;
@@ -1530,7 +1623,7 @@ static UIImage *YTKACEDecodedThumbnail(CGImageSourceRef source) {
     }
     NSURL *fileURL = [NSURL fileURLWithPath:path];
     NSString *details = YTKACEFileDetailsText(fileURL, size);
-    NSString *channel = YTKACEStoredChannelName(fileURL);
+    NSString *channel = YTKACEMusicArtistForURL(fileURL) ?: YTKACEStoredChannelName(fileURL);
     NSString *separator = cell.layoutMode == 1 ? @"\n" : @" · ";
     cell.metadataLabel.text = channel.length != 0
         ? [NSString stringWithFormat:@"%@%@%@", channel, separator, details] : details;

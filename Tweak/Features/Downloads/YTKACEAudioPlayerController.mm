@@ -2,6 +2,7 @@
 #import "../../YTKACE.h"
 #import "YTKACEDownloadPlayerController.h"
 #import "MediaArtwork.h"
+#import "MusicMetadata.h"
 #import "DownloadSponsor.h"
 #import "../../Settings/YTKACESettingsPages.h"
 #import "../../Runtime/Preferences.h"
@@ -662,8 +663,8 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 
 - (void)refresh {
     NSURL *URL = self.session.currentURL;
-    self.titleLabel.text = URL.lastPathComponent.stringByDeletingPathExtension ?: @"Audio";
-    self.channelLabel.text = URL == nil ? nil : YTKACEStoredChannelName(URL);
+    self.titleLabel.text = URL == nil ? @"Audio" : YTKACEMusicTitleForURL(URL);
+    self.channelLabel.text = URL == nil ? nil : YTKACEMusicArtistForURL(URL);
     if (![URL isEqual:self.artworkURL]) {
         self.artworkURL = URL;
         UIImage *artwork = URL == nil ? nil : YTKACEMediaArtworkImage(URL);

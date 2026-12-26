@@ -4,6 +4,7 @@
 #import "../../Runtime/Preferences.h"
 #import "../../Runtime/Hooking.h"
 #import "MediaArtwork.h"
+#import "MusicMetadata.h"
 #import "DownloadSponsor.h"
 #import "GlobalDownloadMiniPlayer.h"
 #import "DownloadLog.h"
@@ -811,8 +812,11 @@ static void YTKACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
 - (void)updateNowPlayingInfo {
     if (self.currentURL == nil) return;
     NSMutableDictionary *info = [NSMutableDictionary dictionary];
-    info[MPMediaItemPropertyTitle] =
-        self.currentURL.lastPathComponent.stringByDeletingPathExtension ?: @"YTKACE";
+    info[MPMediaItemPropertyTitle] = YTKACEMusicTitleForURL(self.currentURL);
+    NSString *artist = YTKACEMusicArtistForURL(self.currentURL);
+    if (artist.length != 0) info[MPMediaItemPropertyArtist] = artist;
+    NSString *album = YTKACEMusicAlbumForURL(self.currentURL);
+    if (album.length != 0) info[MPMediaItemPropertyAlbumTitle] = album;
     NSTimeInterval duration = CMTimeGetSeconds(self.player.currentItem.duration);
     NSTimeInterval elapsed = CMTimeGetSeconds(self.player.currentTime);
     if (!(isfinite(duration) && duration > 0.0) &&

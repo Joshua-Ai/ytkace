@@ -1,0 +1,37 @@
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+// Music-friendly metadata for audio downloads: clean title/artist/album and
+// square album artwork. Stored in an extended attribute on the file itself,
+// like the SponsorBlock record, so it survives renames inside the library.
+
+// Parses a video title + channel into @{title, artist}. Strips decorations
+// such as "(Official Video)", "[HD]", "Official Audio"; splits
+// "Artist - Title"; a "<Artist> - Topic" channel names the artist.
+NSDictionary<NSString *, NSString *> *YTKACECleanMusicMetadata(
+    NSString *_Nullable rawTitle, NSString *_Nullable channel);
+
+// Stored metadata for a downloaded file, or nil. Keys: title, artist, album.
+NSDictionary<NSString *, NSString *> *_Nullable YTKACEStoredMusicMetadata(NSURL *fileURL);
+void YTKACEStoreMusicMetadata(NSURL *fileURL,
+                              NSDictionary<NSString *, NSString *> *metadata);
+
+// Display helpers with filename/channel fallbacks for older downloads.
+NSString *YTKACEMusicTitleForURL(NSURL *fileURL);
+NSString *_Nullable YTKACEMusicArtistForURL(NSURL *fileURL);
+NSString *_Nullable YTKACEMusicAlbumForURL(NSURL *fileURL);
+
+// Fetches square album artwork for a song. Tries YouTube Music (InnerTube
+// WEB_REMIX player, whose thumbnails are the square album art for songs)
+// first, then the keyless iTunes Search API as a fallback (Spotify's API
+// needs a developer key, so it is not used). The completion receives JPEG
+// data (center-cropped square) and metadata that may add an album name;
+// either may be nil/empty when nothing was found. Always called.
+void YTKACEFetchMusicArtwork(NSString *_Nullable videoID,
+                             NSString *title,
+                             NSString *_Nullable artist,
+                             void (^completion)(NSData *_Nullable artwork,
+                                                NSDictionary<NSString *, NSString *> *metadata));
+
+NS_ASSUME_NONNULL_END
