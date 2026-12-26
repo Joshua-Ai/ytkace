@@ -3,7 +3,7 @@
 
 static NSString *YTKACELyricsCacheKey(NSString *title, NSString *artist,
                                       NSTimeInterval duration) {
-    NSString *raw = [NSString stringWithFormat:@"%@|%@|%ld",
+    NSString *raw = [NSString stringWithFormat:@"v2|%@|%@|%ld",
         title.lowercaseString ?: @"", artist.lowercaseString ?: @"",
         (long)llround(duration)];
     NSData *data = [raw dataUsingEncoding:NSUTF8StringEncoding];
@@ -65,6 +65,108 @@ static NSURL *YTKACELRCLIBURL(NSString *path, NSDictionary<NSString *, NSString 
     return components.URL;
 }
 
+
+static NSString *YTKACELyricsNormalize(NSString *value) {
+    NSString *result = (value ?: @"").lowercaseString;
+    result = [result stringByReplacingOccurrencesOfString:@"- topic" withString:@""];
+    NSRegularExpression *noise = [NSRegularExpression
+        regularExpressionWithPattern:@"[\\(\\[][^\\(\\)\\[\\]]*[\\)\\]]|\\b(official|video|audio|lyrics?|hd|hq|4k|visualizer|mv|music video|remaster(ed)?|explicit|clean|full song|with lyrics)\\b"
+        options:NSRegularExpressionCaseInsensitive error:nil];
+    result = [noise stringByReplacingMatchesInString:result options:0
+        range:NSMakeRange(0, result.length) withTemplate:@" "];
+    NSRegularExpression *punct = [NSRegularExpression
+        regularExpressionWithPattern:@"[^\\p{L}\\p{N}]+"
+        options:0 error:nil];
+    result = [punct stringByReplacingMatchesInString:result options:0
+        range:NSMakeRange(0, result.length) withTemplate:@" "];
+    return [result stringByTrimmingCharactersInSet:
+        NSCharacterSet.whitespaceCharacterSet];
+}
+
+static NSString *YTKACELyricsStripFeaturing(NSString *value) {
+    NSRegularExpression *regex = [NSRegularExpression
+        regularExpressionWithPattern:@"\\s*(\\(|\\[)?\\s*(feat\\.?|ft\\.?|featuring)\\b.*$"
+        options:NSRegularExpressionCaseInsensitive error:nil];
+    return [[regex stringByReplacingMatchesInString:value ?: @"" options:0
+        range:NSMakeRange(0, (value ?: @"").length) withTemplate:@""]
+        stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+}
+
+// Title/artist variants for old downloads whose filename is a raw video
+// title: "Artist - Title | Official Video", "Title (feat. X)", etc.
+static NSArray<NSDictionary *> *YTKACELyricsCandidates(NSString *title, NSString *artist) {
+    NSMutableArray<NSDictionary *> *candidates = [NSMutableArray array];
+    void (^add)(NSString *, NSString *) = ^(NSString *t, NSString *a) {
+        t = [t stringByTrimmingCharactersInSet:
+            [NSCharacterSet characterSetWithCharactersInString:@" \t-–—|"]];
+        a = [[a stringByReplacingOccurrencesOfString:@"- Topic" withString:@""]
+            stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if (t.length == 0) return;
+        for (NSDictionary *existing in candidates) {
+            if ([existing[@"title"] isEqualToString:t] &&
+                [existing[@"artist"] isEqualToString:a ?: @""]) return;
+        }
+        [candidates addObject:@{@"title": t, @"artist": a ?: @""}];
+    };
+    NSString *cleanTitle = YTKACELyricsStripFeaturing(title);
+    // Drop "| ..." / "• ..." tails common in video titles.
+    for (NSString *sep in @[@" | ", @" • ", @" · "]) {
+        NSRange range = [cleanTitle rangeOfString:sep];
+        if (range.location != NSNotFound && range.location > 0) {
+            cleanTitle = [cleanTitle substringToIndex:range.location];
+        }
+    }
+    add(cleanTitle, artist);
+    add(YTKACELyricsStripFeaturing(cleanTitle), YTKACELyricsStripFeaturing(artist));
+    for (NSString *sep in @[@" - ", @" – ", @" — ", @": "]) {
+        NSRange range = [cleanTitle rangeOfString:sep];
+        if (range.location == NSNotFound || range.location == 0) continue;
+        NSString *left = [cleanTitle substringToIndex:range.location];
+        NSString *right = [cleanTitle substringFromIndex:range.location + range.length];
+        add(right, left);          // Artist - Title
+        add(left, artist);         // Title - Artist / Title: subtitle
+        add(right, artist);
+    }
+    // First comma artist only ("A, B" -> "A") helps LRCLIB exact search.
+    NSString *firstArtist = [artist componentsSeparatedByString:@","].firstObject;
+    if (firstArtist.length != 0 && ![firstArtist isEqualToString:artist]) {
+        add(cleanTitle, firstArtist);
+    }
+    add(cleanTitle, @"");
+    return candidates;
+}
+
+static double YTKACELyricsMatchScore(NSDictionary *record, NSArray *candidates,
+                                     NSTimeInterval duration) {
+    NSString *recordTitle = YTKACELyricsNormalize(record[@"trackName"]);
+    NSString *recordArtist = YTKACELyricsNormalize(record[@"artistName"]);
+    double best = DBL_MAX;
+    for (NSDictionary *candidate in candidates) {
+        NSString *title = YTKACELyricsNormalize(candidate[@"title"]);
+        NSString *artist = YTKACELyricsNormalize(candidate[@"artist"]);
+        if (title.length == 0 || recordTitle.length == 0) continue;
+        double score;
+        if ([recordTitle isEqualToString:title]) score = 0.0;
+        else if ([recordTitle containsString:title] ||
+                 [title containsString:recordTitle]) score = 8.0;
+        else continue;
+        if (artist.length != 0 && recordArtist.length != 0) {
+            if ([recordArtist isEqualToString:artist]) score += 0.0;
+            else if ([recordArtist containsString:artist] ||
+                     [artist containsString:recordArtist]) score += 4.0;
+            else score += 18.0;
+        }
+        double recordDuration = [record[@"duration"] doubleValue];
+        if (duration > 0.0 && recordDuration > 0.0) {
+            score += MIN(fabs(recordDuration - duration), 60.0);
+        } else {
+            score += 10.0;
+        }
+        if (score < best) best = score;
+    }
+    return best;
+}
+
 void YTKACEFetchLyrics(NSString *title, NSString *artist, NSString *album,
                        NSTimeInterval duration,
                        void (^completion)(NSDictionary *lyrics)) {
@@ -100,41 +202,69 @@ void YTKACEFetchLyrics(NSString *title, NSString *artist, NSString *album,
         finish(lyrics);
     };
 
-    void (^search)(void) = ^{
+    NSArray<NSDictionary *> *candidates = YTKACELyricsCandidates(title, artist);
+    __block NSDictionary *bestLyrics = nil;
+    __block double bestScore = DBL_MAX;
+    void (^consider)(id) = ^(id json) {
+        NSArray *records = [json isKindOfClass:NSArray.class] ? json
+            : ([json isKindOfClass:NSDictionary.class] ? @[json] : @[]);
+        for (id record in records) {
+            if (![record isKindOfClass:NSDictionary.class]) continue;
+            NSDictionary *lyrics = YTKACELyricsFromRecord(record);
+            if (lyrics == nil) continue;
+            double score = YTKACELyricsMatchScore(record, candidates, duration);
+            if (score == DBL_MAX) continue;
+            if (lyrics[@"synced"] == nil) score += 5.0;
+            if (score < bestScore) { bestScore = score; bestLyrics = lyrics; }
+        }
+    };
+    // Try each candidate (exact get, then search), then a free-text
+    // q search; stop early on a confident synced match.
+    __block void (^tryCandidate)(NSUInteger);
+    void (^finishSearch)(void) = ^{
+        // Accept exact-title matches even if duration differs more
+        // (intros/outros in downloaded audio); reject weak matches.
+        if (bestScore > 45.0) bestLyrics = nil;
+        storeAndFinish(bestLyrics);
+    };
+    tryCandidate = ^(NSUInteger index) {
+        if (bestScore <= 12.0 && bestLyrics[@"synced"] != nil) {
+            finishSearch();
+            return;
+        }
+        if (index >= candidates.count) {
+            NSDictionary *first = candidates.firstObject;
+            NSString *query = [NSString stringWithFormat:@"%@ %@",
+                first[@"artist"] ?: @"", first[@"title"] ?: @""];
+            NSURL *URL = YTKACELRCLIBURL(@"search", @{@"q": query});
+            YTKACELyricsRequest(URL, ^(id json) {
+                consider(json);
+                finishSearch();
+            });
+            return;
+        }
+        NSDictionary *candidate = candidates[index];
         NSURL *URL = YTKACELRCLIBURL(@"search", @{
-            @"track_name": title ?: @"",
-            @"artist_name": artist ?: @"",
+            @"track_name": candidate[@"title"] ?: @"",
+            @"artist_name": candidate[@"artist"] ?: @"",
         });
         YTKACELyricsRequest(URL, ^(id json) {
-            NSDictionary *best = nil;
-            double bestScore = DBL_MAX;
-            if ([json isKindOfClass:NSArray.class]) {
-                for (id record in (NSArray *)json) {
-                    NSDictionary *lyrics = YTKACELyricsFromRecord(record);
-                    if (lyrics == nil) continue;
-                    double recordDuration = [record[@"duration"] doubleValue];
-                    double score = duration > 0.0 && recordDuration > 0.0
-                        ? fabs(recordDuration - duration) : 30.0;
-                    if (lyrics[@"synced"] == nil) score += 5.0;
-                    if (score < bestScore) { bestScore = score; best = lyrics; }
-                }
-            }
-            // Reject wild duration mismatches: likely a different version.
-            if (duration > 0.0 && bestScore > 15.0) best = nil;
-            storeAndFinish(best);
+            consider(json);
+            tryCandidate(index + 1);
         });
     };
+    void (^search)(void) = ^{ tryCandidate(0); };
 
     if (album.length != 0 && duration > 0.0 && artist.length != 0) {
         NSURL *URL = YTKACELRCLIBURL(@"get", @{
-            @"track_name": title ?: @"",
-            @"artist_name": artist ?: @"",
+            @"track_name": candidates.firstObject[@"title"] ?: title ?: @"",
+            @"artist_name": candidates.firstObject[@"artist"] ?: artist ?: @"",
             @"album_name": album ?: @"",
             @"duration": [NSString stringWithFormat:@"%ld", (long)llround(duration)],
         });
         YTKACELyricsRequest(URL, ^(id json) {
-            NSDictionary *lyrics = YTKACELyricsFromRecord(json);
-            if (lyrics != nil) storeAndFinish(lyrics);
+            consider(json);
+            if (bestLyrics != nil && bestScore <= 12.0) finishSearch();
             else search();
         });
     } else {
