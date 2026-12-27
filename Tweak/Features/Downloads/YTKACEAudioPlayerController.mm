@@ -296,8 +296,8 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     [super viewDidAppear:animated];
     if (self.expandFromMini && !self.didExpand) {
         self.didExpand = YES;
-        [UIView animateWithDuration:0.48 delay:0.0
-            usingSpringWithDamping:0.88 initialSpringVelocity:0.4
+        [UIView animateWithDuration:0.65 delay:0.0
+            usingSpringWithDamping:0.88 initialSpringVelocity:0.3
             options:UIViewAnimationOptionAllowUserInteraction |
                 UIViewAnimationOptionBeginFromCurrentState
             animations:^{ [self applyMorphProgress:0.0]; }
@@ -1603,8 +1603,8 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
         return;
     }
     CGFloat distance = MAX(self.morphProgressValue, 0.05);
-    CGFloat springVelocity = MIN(MAX(fabs(velocity) / 900.0 / distance, 0.0), 3.0);
-    [UIView animateWithDuration:0.44 delay:0.0
+    CGFloat springVelocity = MIN(MAX(fabs(velocity) / 1200.0 / distance, 0.0), 2.0);
+    [UIView animateWithDuration:0.58 delay:0.0
         usingSpringWithDamping:0.88 initialSpringVelocity:springVelocity
         options:UIViewAnimationOptionAllowUserInteraction |
             UIViewAnimationOptionBeginFromCurrentState
@@ -1674,9 +1674,14 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
     [self.presentingViewController.view layoutIfNeeded];
     [self.view.window bringSubviewToFront:self.view];
     CGFloat remaining = MAX(1.0 - self.morphProgressValue, 0.05);
+    // Settle ~35% slower than before (was 0.26-0.48s, 0.42s default):
+    // Joshua found the morph into the mini bar a bit too fast. Finger
+    // tracking above stays 1:1; only this release/settle (and the
+    // matching expand/snap-back) is slowed, velocity still counts but
+    // is capped lower so a flick can't rush it.
     NSTimeInterval duration = velocity > 100.0
-        ? MIN(MAX(remaining * 320.0 / velocity, 0.26), 0.48) : 0.42;
-    CGFloat springVelocity = MIN(MAX(velocity / 900.0 / remaining, 0.0), 3.0);
+        ? MIN(MAX(remaining * 430.0 / velocity, 0.36), 0.65) : 0.57;
+    CGFloat springVelocity = MIN(MAX(velocity / 1200.0 / remaining, 0.0), 2.0);
     [UIView animateWithDuration:duration delay:0.0
         usingSpringWithDamping:0.92 initialSpringVelocity:springVelocity
         options:UIViewAnimationOptionBeginFromCurrentState |
