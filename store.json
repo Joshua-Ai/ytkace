@@ -21,7 +21,7 @@
           "buildVersion": "21.51.18",
           "date": "2026-12-27T18:51:21Z",
           "localizedDescription": "Music version v1.17\n\nImprovements\n• Romanised lyrics (Aa button) now work for more languages, not just Malayalam\n• Hindi, Punjabi, Tamil, Telugu, Kannada, Bengali, Gujarati, Odia and Urdu lyrics can show English letters underneath",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.17/YTKACE-music-ios17.ipa",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/v1.17.0/YTKACE-music-ios17.ipa",
           "size": 145760763,
           "minOSVersion": "17.0"
         }
