@@ -1478,10 +1478,9 @@ minimumInteritemSpacingForSectionAtIndex:(NSInteger)section {
         [URL getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
         bytes += size.longLongValue;
     }
-    NSString *count = playlist.downloaded
-        ? [NSString stringWithFormat:@"%lu / %lu", (unsigned long)URLs.count,
-              (unsigned long)playlist.items.count]
-        : [NSString stringWithFormat:YTKACELocalized(@"%lu videos"), (unsigned long)URLs.count];
+    NSUInteger totalCount = playlist.downloaded ? playlist.items.count : URLs.count;
+    NSString *count = [NSString stringWithFormat:YTKACELocalized(@"%lu songs"),
+                       (unsigned long)totalCount];
     NSMutableArray<NSString *> *details = [NSMutableArray arrayWithObject:count];
     if (bytes > 0) {
         [details addObject:[NSByteCountFormatter stringFromByteCount:bytes
