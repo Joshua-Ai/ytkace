@@ -17,12 +17,12 @@
       "category": "entertainment",
       "versions": [
         {
-          "version": "21.51.11",
-          "buildVersion": "21.51.11",
-          "date": "2026-12-27T09:12:00Z",
-          "localizedDescription": "Music Downloads v1.10: the Downloads tab label is now underlined like Home, Shorts and You.",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.10/YTKACE-music-ios17.ipa",
-          "size": 145727612,
+          "version": "21.51.12",
+          "buildVersion": "21.51.12",
+          "date": "2026-12-27T09:36:37Z",
+          "localizedDescription": "Music Downloads v1.11: swipe-down morph into the mini bar is slower and smoother, and the song title stays above the artist throughout (no side-by-side overlap).",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.11/YTKACE-music-ios17.ipa",
+          "size": 145727756,
           "minOSVersion": "17.0"
         }
       ],
