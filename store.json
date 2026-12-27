@@ -17,12 +17,12 @@
       "category": "entertainment",
       "versions": [
         {
-          "version": "21.51.14",
-          "buildVersion": "21.51.14",
-          "date": "2026-12-27T15:59:35Z",
-          "localizedDescription": "Music Downloads v1.13: older songs downloaded before the music version now get square album covers and clean title/artist (no '- Topic') filled in automatically in the background when you open Downloads - no re-downloading, and good covers are left untouched.",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.13/YTKACE-music-ios17.ipa",
-          "size": 145734511,
+          "version": "21.51.15",
+          "buildVersion": "21.51.15",
+          "date": "2026-12-27T16:08:31Z",
+          "localizedDescription": "Music Downloads v1.14: older songs now get their real YouTube Music album cover fetched (iTunes second, square crop only as last resort) even if their old cover was already square - no re-downloading.",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.14/YTKACE-music-ios17.ipa",
+          "size": 145735972,
           "minOSVersion": "17.0"
         }
       ],
