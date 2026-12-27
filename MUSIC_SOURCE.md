@@ -6,7 +6,7 @@ https://raw.githubusercontent.com/Joshua-Ai/ytkace/main/store.json
 ## Future update process
 1. Make changes on `music-downloads`, push, dispatch `build-ipa.yml` (iOS 17+ base).
 2. Note the successful build run id.
-3. Dispatch `release-music.yml` with that run_id, a new tag (music-v1.1, music-v1.2, ...), and
+3. Dispatch `release-music.yml` with that run_id, a new tag (v1.18.0, v1.19.0, ... — plain semver tags so GitHub orders releases correctly; do not use music-v prefix), and
    `build_version` set to a NEW incrementing value (e.g. 21.51.5, then 21.51.6, ...).
    The workflow stamps that value into BOTH CFBundleShortVersionString and CFBundleVersion in the
    main app AND every PlugIns/*.appex, and asserts all match. This is required: SideStore does
