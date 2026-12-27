@@ -227,6 +227,7 @@ static void YTKACEFetchITunesArtwork(NSString *title, NSString *artist,
         artworkURL = [artworkURL stringByReplacingOccurrencesOfString:@"100x100"
                                                             withString:@"600x600"];
         NSMutableDictionary *metadata = [NSMutableDictionary dictionary];
+        metadata[@"cover"] = @"itunes";
         if ([best[@"collectionName"] isKindOfClass:NSString.class]) {
             metadata[@"album"] = best[@"collectionName"];
         }
@@ -303,7 +304,7 @@ void YTKACEFetchMusicArtwork(NSString *videoID, NSString *title,
                           (long)width, (long)height, videoID);
         YTKACEFetchImage(artworkURL, ^(NSData *artwork) {
             if (artwork != nil) {
-                completion(artwork, @{});
+                completion(artwork, @{@"cover": @"ytmusic"});
             } else {
                 fallback();
             }
@@ -328,11 +329,14 @@ static void YTKACEBackfillOne(NSURL *fileURL, BOOL *didNetwork) {
     NSDictionary<NSString *, NSString *> *stored =
         YTKACEStoredMusicMetadata(fileURL);
     NSString *coverMark = stored[@"cover"];
-    // Already backfilled (or a new download stamped by a previous scan).
-    if (coverMark.length != 0 && ![coverMark hasPrefix:@"none:"]) return;
-    if ([coverMark hasPrefix:@"none:"]) {
-        NSTimeInterval tried = [coverMark substringFromIndex:5].doubleValue;
-        // Nothing found last time; retry at most weekly, not every open.
+    // Only a cover actually fetched from YT Music / iTunes counts as done.
+    // Older marks ("existing" square thumbnail art, "backfill", "crop")
+    // mean the real album art was never fetched: retry those.
+    if ([coverMark isEqualToString:@"ytmusic"] ||
+        [coverMark isEqualToString:@"itunes"]) return;
+    if ([coverMark hasPrefix:@"none:"] || [coverMark hasPrefix:@"crop:"]) {
+        NSTimeInterval tried = [[coverMark componentsSeparatedByString:@":"]
+            .lastObject doubleValue];
         if (NSDate.date.timeIntervalSince1970 - tried < 7.0 * 24.0 * 3600.0) {
             return;
         }
@@ -356,16 +360,9 @@ static void YTKACEBackfillOne(NSURL *fileURL, BOOL *didNetwork) {
     }
 
     NSData *existing = YTKACEMediaArtworkData(fileURL);
-    if (YTKACEIsGoodSquareCover(existing)) {
-        // Never overwrite a good square cover; just stamp metadata so
-        // future scans skip this file without touching the network.
-        metadata[@"cover"] = @"existing";
-        YTKACEStoreMusicMetadata(fileURL, metadata);
-        YTKACEInvalidateMediaInfo(fileURL);
-        return;
-    }
-
-    // Square YT Music cover by stored video ID, iTunes fallback inside.
+    // Existing art being square is NOT enough: pre-music downloads carry
+    // square-cropped video thumbnails. Always try real YT Music album
+    // art by video ID first, iTunes second, crop only as last resort.
     __block NSData *artwork = nil;
     __block NSDictionary *extra = nil;
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
@@ -383,14 +380,16 @@ static void YTKACEBackfillOne(NSURL *fileURL, BOOL *didNetwork) {
     dispatch_semaphore_wait(done,
         dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC));
 
-    NSString *source = @"backfill";
-    if (artwork.length == 0) {
+    NSString *source = extra[@"cover"] ?: @"backfill";
+    BOOL fetched = artwork.length != 0;
+    if (artwork.length == 0 && !YTKACEIsGoodSquareCover(existing)) {
         // Last resort: square-crop whatever wide art the file already
         // has, or the video thumbnail, so it at least shows square.
         artwork = YTKACESquareArtworkData(existing);
-        source = @"crop";
+        source = [NSString stringWithFormat:@"crop:%lld",
+            (long long)NSDate.date.timeIntervalSince1970];
     }
-    if (artwork.length == 0) {
+    if (artwork.length == 0 && !YTKACEIsGoodSquareCover(existing)) {
         NSString *videoID = YTKACEStoredVideoID(fileURL);
         if (videoID.length != 0) {
             NSURL *thumbURL = [NSURL URLWithString:[NSString
@@ -399,8 +398,13 @@ static void YTKACEBackfillOne(NSURL *fileURL, BOOL *didNetwork) {
             NSData *thumb = thumbURL == nil ? nil
                 : [NSData dataWithContentsOfURL:thumbURL];
             artwork = YTKACESquareArtworkData(thumb);
-            source = @"crop";
+            source = [NSString stringWithFormat:@"crop:%lld",
+                (long long)NSDate.date.timeIntervalSince1970];
         }
+    }
+    if (!fetched && artwork.length == 0) {
+        metadata[@"cover"] = [NSString stringWithFormat:@"crop:%lld",
+            (long long)NSDate.date.timeIntervalSince1970];
     }
     if (extra[@"album"] != nil && metadata[@"album"] == nil) {
         metadata[@"album"] = extra[@"album"];
