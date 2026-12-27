@@ -1659,6 +1659,20 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
     if (self.dismissingPlayer) return;
     self.dismissingPlayer = YES;
     self.view.transform = CGAffineTransformIdentity;
+    // Reveal the real mini bar NOW, underneath the morph, before it
+    // lands. Previously it was only unhidden in the dismissal
+    // completion, leaving a ~0.5s gap/flash after the morph card
+    // vanished. The notification unhides the global bar (kept below
+    // this view); the handler refreshes whichever bar opened us
+    // (global or Downloads). Chevron and swipe both come through here.
+    [NSNotificationCenter.defaultCenter
+        postNotificationName:YTKACELibraryFullPlayerWillHideNotification
+                      object:self];
+    dispatch_block_t handler = self.minimizeHandler;
+    self.minimizeHandler = nil;
+    if (handler != nil) handler();
+    [self.presentingViewController.view layoutIfNeeded];
+    [self.view.window bringSubviewToFront:self.view];
     CGFloat remaining = MAX(1.0 - self.morphProgressValue, 0.05);
     NSTimeInterval duration = velocity > 100.0
         ? MIN(MAX(remaining * 320.0 / velocity, 0.26), 0.48) : 0.42;
@@ -1669,15 +1683,22 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
             UIViewAnimationOptionAllowUserInteraction
         animations:^{ [self applyMorphProgress:1.0]; }
         completion:^(__unused BOOL finished) {
-            dispatch_block_t handler = self.minimizeHandler;
-            // Morph card now sits exactly on the mini bar; swapping to
-            // the real mini bar is seamless.
-            [self dismissViewControllerAnimated:NO completion:^{
-                [self applyMorphProgress:0.0];
-                self.dismissingPlayer = NO;
-                self.didExpand = NO;
-                if (handler != nil) handler();
-            }];
+            // Morph card now sits exactly on the already-visible real
+            // mini bar. Crossfade the player out over it with overlap,
+            // then dismiss: there is never a frame with neither bar.
+            [self.view.window bringSubviewToFront:self.view];
+            [UIView animateWithDuration:0.22 delay:0.0
+                options:UIViewAnimationOptionCurveEaseOut |
+                    UIViewAnimationOptionBeginFromCurrentState
+                animations:^{ self.view.alpha = 0.0; }
+                completion:^(__unused BOOL faded) {
+                    [self dismissViewControllerAnimated:NO completion:^{
+                        self.view.alpha = 1.0;
+                        [self applyMorphProgress:0.0];
+                        self.dismissingPlayer = NO;
+                        self.didExpand = NO;
+                    }];
+                }];
         }];
 }
 
