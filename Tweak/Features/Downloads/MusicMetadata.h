@@ -34,6 +34,13 @@ void YTKACEFetchMusicArtwork(NSString *_Nullable videoID,
                              void (^completion)(NSData *_Nullable artwork,
                                                 NSDictionary *metadata));
 
+// Backfills square covers + clean title/artist/album for audio downloads
+// made before the music version, without re-downloading them. Runs once
+// at a time on a background queue, one song at a time (throttled), writes
+// the cover as a sidecar JPEG the library/player already read, and never
+// overwrites an already-good square cover. Safe to call on every open.
+void YTKACEBackfillOldMusicCovers(void);
+
 // Center-crops image data to a square JPEG (nil if undecodable).
 NSData *_Nullable YTKACESquareArtworkData(NSData *_Nullable data);
 
