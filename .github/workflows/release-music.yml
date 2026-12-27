@@ -8,7 +8,7 @@ on:
       tag:
         description: Release tag
         required: true
-        default: music-v1.0
+        default: v1.18.0
       build_version:
         description: Version stamped into CFBundleShortVersionString AND CFBundleVersion (both must increase; SideStore ignores build-only bumps)
         required: false
