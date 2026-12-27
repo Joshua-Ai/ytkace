@@ -488,12 +488,9 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
     self.keys = keys;
     self.URLs = URLs;
     self.titleLabel.text = self.playlist.title;
-    NSString *count = [NSString stringWithFormat:YTKACELocalized(@"%lu videos"),
-                       (unsigned long)URLs.count];
-    if (self.playlist.downloaded && self.playlist.items.count > URLs.count) {
-        count = [NSString stringWithFormat:@"%lu / %lu", (unsigned long)URLs.count,
-                 (unsigned long)self.playlist.items.count];
-    }
+    NSUInteger totalCount = self.playlist.downloaded ? self.playlist.items.count : URLs.count;
+    NSString *count = [NSString stringWithFormat:YTKACELocalized(@"%lu songs"),
+                       (unsigned long)totalCount];
     self.subtitleLabel.text = URLs.count == 0 ? count : [NSString stringWithFormat:@"%@ · %@", count,
         [NSByteCountFormatter stringFromByteCount:bytes countStyle:NSByteCountFormatterCountStyleFile]];
     self.emptyView.hidden = URLs.count != 0;
