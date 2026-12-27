@@ -1,3 +1,38 @@
+# YTKACE Music
+
+A music-friendly fork of [YTKACE](https://github.com/itzzace/ytkace) by **itzzace** — all credit for the original tweak goes to its makers. This fork keeps everything upstream does (ad blocking, SponsorBlock, background play, Liquid Glass, downloads, queue and more) and makes the Downloads section work like a proper music library, so one sideloaded app covers both YouTube and your songs.
+
+## Install (SideStore / AltStore)
+
+Add this source once, then updates arrive in place:
+
+```
+https://raw.githubusercontent.com/Joshua-Ai/ytkace/main/store.json
+```
+
+SideStore → Sources → + → paste the link → install **YTKACE Music**. Requires iOS 17 or newer. Every release is also on the [Releases page](https://github.com/Joshua-Ai/ytkace/releases) with its IPA and changelog.
+
+> Note: the optional "Open in YTKACE" Safari extension from upstream is omitted in these builds. Everything else is included, and your existing downloads are kept across updates.
+
+## Music features added in this fork
+
+- **Real album covers** — square YouTube Music artwork for new and older downloads (iTunes fallback), replacing video thumbnails automatically
+- **Clean song info** — tidy title and artist, "- Topic" removed, long-press any song to edit title/artist/album or change its cover
+- **Synced lyrics** — tap the cover or lyrics button; current line highlighted, tap a line to seek, plain lyrics fallback, cached offline
+- **Lyrics romanisation** — Aa toggle shows English letters under Malayalam, Hindi, Punjabi, Tamil, Telugu, Kannada, Bengali, Gujarati, Odia and Urdu/Arabic lyrics
+- **Spotify-style mini bar** — slim bottom bar with previous/play/next, swipe left or right to dismiss, hides on normal YouTube videos, swipe down from the full player morphs straight into it
+- **Cover-colour player** — player background tinted from the album art
+- **Downloads library** — search, sort by artist/album, Arrange A–Z in playlists (original order restorable), Downloads tab in the tab bar
+- **Playlist auto-check** — prompts when your linked YouTube playlist has new songs and downloads only those
+- **Queue restore** — queue, song and position come back after the app closes or re-signs
+- **Lock screen** — cover, title and artist, with progress that resets immediately on replay
+
+## Upstream
+
+This is a fork of [itzzace/ytkace](https://github.com/itzzace/ytkace). Upstream releases are merged in regularly, keeping the music changes on top. For the original project, its features and its community, see the upstream repo and [Telegram](https://t.me/ytkace).
+
+---
+
 # YTKACE
 
 An open-source YouTube enhancement for iOS.
