@@ -29,3 +29,15 @@ may summarise the music features overall; the per-version one may not.
 Pass the same per-update text as the `whats_new` input when dispatching `release-music.yml`, so
 the GitHub Release notes match SideStore's What's New. This applies to every future release,
 including upstream YTKACE merges (list only what that upstream update + any fixes changed).
+
+Format (Joshua, 2026-12-27): beautify What's New with grouped headings and bullets in plain English — no commit hashes, no jargon. Shape:
+```
+Music version vX.Y
+
+New
+• <plain-English change>
+
+Fixes
+• <plain-English fix>
+```
+Only include sections that apply (New / Fixes / Improvements), only this update's changes.
