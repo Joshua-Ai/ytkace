@@ -17,12 +17,12 @@
       "category": "entertainment",
       "versions": [
         {
-          "version": "21.51.13",
-          "buildVersion": "21.51.13",
-          "date": "2026-12-27T15:32:30Z",
-          "localizedDescription": "Music Downloads v1.12: lock-screen progress now resets immediately when Previous restarts the same song, and stays in sync while playing.",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.12/YTKACE-music-ios17.ipa",
-          "size": 145729567,
+          "version": "21.51.14",
+          "buildVersion": "21.51.14",
+          "date": "2026-12-27T15:59:37Z",
+          "localizedDescription": "Music Downloads v1.13: older songs downloaded before the music version now get square album covers and clean title/artist (no '- Topic') filled in automatically in the background when you open Downloads - no re-downloading, and good covers are left untouched.",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.13/YTKACE-music-ios17.ipa",
+          "size": 145734511,
           "minOSVersion": "17.0"
         }
       ],
