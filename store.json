@@ -17,12 +17,12 @@
       "category": "entertainment",
       "versions": [
         {
-          "version": "21.51.17",
-          "buildVersion": "21.51.17",
-          "date": "2026-12-27T18:36:08Z",
-          "localizedDescription": "Music version v1.16\n\nNew\n• Playlists linked to YouTube now check for new songs automatically and offer to download just those\n• Your queue, song, position, shuffle and repeat come back after the app restarts\n• The player background is tinted from the album cover\n• Long-press a song to edit its title, artist, album or cover\n• Malayalam lyrics can show English letters underneath (Aa button in lyrics)",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.16/YTKACE-music-ios17.ipa",
-          "size": 145760841,
+          "version": "21.51.18",
+          "buildVersion": "21.51.18",
+          "date": "2026-12-27T18:51:21Z",
+          "localizedDescription": "Music version v1.17\n\nImprovements\n• Romanised lyrics (Aa button) now work for more languages, not just Malayalam\n• Hindi, Punjabi, Tamil, Telugu, Kannada, Bengali, Gujarati, Odia and Urdu lyrics can show English letters underneath",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.17/YTKACE-music-ios17.ipa",
+          "size": 145760763,
           "minOSVersion": "17.0"
         }
       ],
