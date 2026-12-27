@@ -2131,6 +2131,8 @@ static YTKACEStreamOption *YTKACEPreferredAudio(NSArray<YTKACEStreamOption *> *o
                         __unused NSError *error) {
                     NSData *square = YTKACESquareArtworkData(data);
                     if (square.length == 0) return;
+                    metadata[@"cover"] = [NSString stringWithFormat:@"crop:%lld",
+                        (long long)NSDate.date.timeIntervalSince1970];
                     [YTKACEFFmpegMuxer embedArtworkData:square
                         mediaURL:destination
                         completion:^(__unused NSError *embedError) {
