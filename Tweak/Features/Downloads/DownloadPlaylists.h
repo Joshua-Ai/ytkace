@@ -67,6 +67,9 @@ FOUNDATION_EXPORT void YTKACEPostDownloadLibraryChanged(void);
 // for a downloaded file, loaded off the main thread and cached.
 FOUNDATION_EXPORT NSDictionary * _Nullable YTKACECachedMediaInfo(NSURL *URL);
 FOUNDATION_EXPORT void YTKACELoadMediaInfo(NSURL *URL, void (^completion)(NSDictionary *info));
+// Drops the cached thumb/metadata for one file (e.g. after its cover
+// sidecar was replaced) so the next load re-reads it.
+FOUNDATION_EXPORT void YTKACEInvalidateMediaInfo(NSURL *URL);
 FOUNDATION_EXPORT NSString *YTKACEMediaDurationText(NSTimeInterval duration);
 
 NS_ASSUME_NONNULL_END
