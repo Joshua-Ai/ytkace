@@ -130,7 +130,7 @@ static id YTKACEMakePivotItem(void) {
             rendererClass,
             factory,
             YTKACEPivotIdentifier,
-            @"YTKACE",
+            @"Downloads",
             77
         );
         id item = YTKACEValue(renderer, @"pivotBarItemRenderer");
@@ -160,7 +160,7 @@ static id YTKACEMakePivotItem(void) {
     id title = ((id (*)(id, SEL, id))objc_msgSend)(
         formattedClass,
         formattedSelector,
-        @"YTKACE"
+        @"Downloads"
     );
     YTKACESetValue(itemRenderer, @"setTitle:", title);
 
@@ -1296,13 +1296,14 @@ static void YTKACEApplyDownloadIcon(UIView *view) {
     NSString *token = YTKACETabToken(view);
     NSString *text = nativeLabel.text ?: @"";
     BOOL exactIdentifier = [token isEqualToString:@"feytkace"];
-    BOOL exactLabel = [text caseInsensitiveCompare:@"YTKACE"] == NSOrderedSame;
+    BOOL exactLabel = [text caseInsensitiveCompare:@"YTKACE"] == NSOrderedSame ||
+        [text caseInsensitiveCompare:@"Downloads"] == NSOrderedSame;
     BOOL associated = [objc_getAssociatedObject(
         view,
         YTKACETabAssociation
     ) boolValue];
-    BOOL definiteOther = (token.length != 0 && !exactIdentifier) ||
-        (text.length != 0 && !exactLabel);
+    BOOL definiteOther = !exactIdentifier && !associated &&
+        ((token.length != 0) || (text.length != 0 && !exactLabel));
     BOOL hideLabel = YTKACETabLabelsHidden(view);
     if (definiteOther) {
         YTKACERestorePivotItem(view, nativeLabel, hideLabel);
@@ -1327,13 +1328,14 @@ static void YTKACEApplyDownloadIcon(UIView *view) {
     if (label == nil) {
         label = [[UILabel alloc] initWithFrame:CGRectZero];
         label.tag = 0x59414347;
-        label.text = @"YTKACE";
+        label.text = @"Downloads";
         label.font = nativeLabel.font ?: [UIFont systemFontOfSize:10.0];
         label.textAlignment = NSTextAlignmentCenter;
         label.autoresizingMask = UIViewAutoresizingFlexibleWidth |
             UIViewAutoresizingFlexibleTopMargin;
         [view addSubview:label];
     }
+    label.text = @"Downloads";
     label.textColor = tabColor;
     label.hidden = hideLabel;
     label.alpha = 1.0;
