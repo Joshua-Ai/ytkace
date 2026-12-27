@@ -17,12 +17,12 @@
       "category": "entertainment",
       "versions": [
         {
-          "version": "21.51.8",
-          "buildVersion": "21.51.8",
-          "date": "2026-12-27T03:11:29Z",
-          "localizedDescription": "Music Downloads v1.7: whole lyrics panel centred in the player (square panel, centred lines), smoother swipe-down morph into the mini bar, and the song name no longer flashes centred before settling left in the mini bar.",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.7/YTKACE-music-ios17.ipa",
-          "size": 145726690,
+          "version": "21.51.9",
+          "buildVersion": "21.51.9",
+          "date": "2026-12-27T04:46:55Z",
+          "localizedDescription": "Music Downloads v1.8: fixed the bottom mini bar disappearing/flashing for about half a second after swiping the full player down \u2014 the real bar now stays visible underneath the morph and the player crossfades into it with no gap.",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.8/YTKACE-music-ios17.ipa",
+          "size": 145727616,
           "minOSVersion": "17.0"
         }
       ],
