@@ -17,12 +17,12 @@
       "category": "entertainment",
       "versions": [
         {
-          "version": "21.51.10",
-          "buildVersion": "21.51.10",
-          "date": "2026-12-27T08:18:59Z",
-          "localizedDescription": "Music Downloads v1.9: the text under the downloads icon in the bottom tab bar now says Downloads instead of YTKACE.",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.9/YTKACE-music-ios17.ipa",
-          "size": 145727479,
+          "version": "21.51.11",
+          "buildVersion": "21.51.11",
+          "date": "2026-12-27T09:12:00Z",
+          "localizedDescription": "Music Downloads v1.10: the Downloads tab label is now underlined like Home, Shorts and You.",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.10/YTKACE-music-ios17.ipa",
+          "size": 145727612,
           "minOSVersion": "17.0"
         }
       ],
