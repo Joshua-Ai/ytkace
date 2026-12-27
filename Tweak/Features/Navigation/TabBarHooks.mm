@@ -1291,6 +1291,26 @@ static void YTKACERestorePivotItem(UIView *view,
     }
 }
 
+// YouTube underlines its native pivot labels (Home/Shorts/You in the glass
+// bar); the custom Downloads label is plain text, so copy a sibling tab's
+// underline style/offset to match. Colour is left to the label's textColor
+// so selected/unselected and tint changes keep applying.
+static NSDictionary *YTKACESiblingTabLabelAttributes(UIView *view) {
+    for (UIView *sibling in view.superview.subviews) {
+        if (sibling == view ||
+            ![NSStringFromClass(sibling.class) containsString:@"PivotBarItemView"]) {
+            continue;
+        }
+        UIButton *button = YTKACEValue(sibling, @"navigationButton");
+        if (![button isKindOfClass:UIButton.class]) continue;
+        UILabel *label = button.titleLabel;
+        NSAttributedString *attributed = label.attributedText;
+        if (label.hidden || label.alpha < 0.01 || attributed.length == 0) continue;
+        return [attributed attributesAtIndex:0 effectiveRange:NULL];
+    }
+    return nil;
+}
+
 static void YTKACEApplyDownloadIcon(UIView *view) {
     UILabel *nativeLabel = YTKACEFindNativeLabel(view);
     NSString *token = YTKACETabToken(view);
@@ -1335,7 +1355,24 @@ static void YTKACEApplyDownloadIcon(UIView *view) {
             UIViewAutoresizingFlexibleTopMargin;
         [view addSubview:label];
     }
-    label.text = @"Downloads";
+    if (nativeLabel.font != nil) label.font = nativeLabel.font;
+    NSDictionary *siblingAttributes = YTKACESiblingTabLabelAttributes(view);
+    NSNumber *underlineStyle =
+        siblingAttributes[NSUnderlineStyleAttributeName];
+    NSMutableDictionary *labelAttributes = [@{
+        NSFontAttributeName: label.font ?: [UIFont systemFontOfSize:10.0],
+        NSUnderlineStyleAttributeName:
+            underlineStyle.integerValue != 0
+                ? underlineStyle
+                : @(NSUnderlineStyleSingle),
+    } mutableCopy];
+    NSNumber *baselineOffset =
+        siblingAttributes[NSBaselineOffsetAttributeName];
+    if (baselineOffset != nil) {
+        labelAttributes[NSBaselineOffsetAttributeName] = baselineOffset;
+    }
+    label.attributedText = [[NSAttributedString alloc]
+        initWithString:@"Downloads" attributes:labelAttributes];
     label.textColor = tabColor;
     label.hidden = hideLabel;
     label.alpha = 1.0;
