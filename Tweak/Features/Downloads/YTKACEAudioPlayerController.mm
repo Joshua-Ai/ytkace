@@ -1447,11 +1447,17 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
         sizeWithAttributes:@{NSFontAttributeName: self.morphChannel.font}];
     self.morphTitle.text = self.titleLabel.text;
     self.morphChannel.text = self.channelLabel.text;
+    // Cap snapshot widths so at final scale (0.7 / 0.8) neither label
+    // extends past the mini bar's label area into the controls.
+    CGFloat labelWidth = MAX(40.0,
+        CGRectGetWidth(self.morphCachedTarget) - 61.0 - 132.0);
     self.morphTitle.bounds = CGRectMake(0.0, 0.0,
-        MIN(MAX(titleSize.width, 1.0), columnWidth), 24.0);
+        MIN(MIN(MAX(titleSize.width, 1.0), columnWidth),
+            labelWidth / 0.7), 24.0);
     self.morphTitle.center = self.morphCachedTitleFrom;
     self.morphChannel.bounds = CGRectMake(0.0, 0.0,
-        MIN(MAX(channelSize.width, 1.0), columnWidth), 19.0);
+        MIN(MIN(MAX(channelSize.width, 1.0), columnWidth),
+            labelWidth / 0.8), 19.0);
     self.morphChannel.center = self.morphCachedChannelFrom;
     // Morph card laid out once at mini-bar size; scaled by transform.
     self.morphCard.bounds = CGRectMake(0.0, 0.0,
@@ -1553,25 +1559,48 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
     self.artworkView.transform = YTKACEMorphTransform(
         self.morphCachedCoverFrom, coverTo, coverScale, e);
 
-    // Title/artist snapshots: left edge travels continuously from the
-    // centred full-player position to the mini bar's left position.
-    // Final font sizes match the mini bar (14 semibold / 12) via scale
+    // Title/artist snapshots stay STACKED (title above artist) for the
+    // whole morph: the artist centre is derived from the title centre
+    // plus an enforced vertical gap, never interpolated on its own
+    // path, so the two can never drift side-by-side or overlap.
+    // Left edges travel continuously to the mini bar's left position;
+    // final font sizes match the mini bar (14 semibold / 12) via scale
     // 20->14 and 15->12, so the handoff has no size/alignment jump.
-    CGFloat labelWidth = MAX(40.0, CGRectGetWidth(target) - 61.0 - 132.0);
-    CGFloat titleFinalWidth = MIN(CGRectGetWidth(self.morphTitle.bounds) * 0.7,
-                                  labelWidth);
-    CGPoint titleTo = CGPointMake(
-        CGRectGetMinX(target) + 61.0 + titleFinalWidth * 0.5,
-        CGRectGetMinY(target) + 19.0);
-    self.morphTitle.transform = YTKACEMorphTransform(
-        self.morphCachedTitleFrom, titleTo, 0.7, e);
-    CGFloat channelFinalWidth = MIN(
-        CGRectGetWidth(self.morphChannel.bounds) * 0.8, labelWidth);
-    CGPoint channelTo = CGPointMake(
-        CGRectGetMinX(target) + 61.0 + channelFinalWidth * 0.5,
-        CGRectGetMinY(target) + 38.5);
-    self.morphChannel.transform = YTKACEMorphTransform(
-        self.morphCachedChannelFrom, channelTo, 0.8, e);
+    CGFloat titleScale = YTKACELerp(1.0, 0.7, e);
+    CGFloat channelScale = YTKACELerp(1.0, 0.8, e);
+    CGFloat endLeft = CGRectGetMinX(target) + 61.0;
+    CGFloat titleStartLeft = self.morphCachedTitleFrom.x -
+        CGRectGetWidth(self.morphTitle.bounds) * 0.5;
+    CGFloat channelStartLeft = self.morphCachedChannelFrom.x -
+        CGRectGetWidth(self.morphChannel.bounds) * 0.5;
+    CGFloat titleLeft = YTKACELerp(titleStartLeft, endLeft, e);
+    CGFloat channelLeft = YTKACELerp(channelStartLeft, endLeft, e);
+    CGPoint titleCentre = CGPointMake(
+        titleLeft + CGRectGetWidth(self.morphTitle.bounds) * titleScale * 0.5,
+        YTKACELerp(self.morphCachedTitleFrom.y,
+                   CGRectGetMinY(target) + 19.0, e));
+    CGFloat startGap = self.morphCachedChannelFrom.y -
+        self.morphCachedTitleFrom.y;
+    CGFloat minGap = (CGRectGetHeight(self.morphTitle.bounds) * titleScale +
+                      CGRectGetHeight(self.morphChannel.bounds) *
+                          channelScale) * 0.5 + 1.0;
+    CGFloat gap = MAX(YTKACELerp(startGap, 19.5, e), minGap);
+    CGPoint channelCentre = CGPointMake(
+        channelLeft +
+            CGRectGetWidth(self.morphChannel.bounds) * channelScale * 0.5,
+        titleCentre.y + gap);
+    // Explicit scale-then-translate so the centre lands exactly where
+    // computed (no scaled-translation ambiguity).
+    self.morphTitle.transform = CGAffineTransformConcat(
+        CGAffineTransformMakeScale(titleScale, titleScale),
+        CGAffineTransformMakeTranslation(
+            titleCentre.x - self.morphCachedTitleFrom.x,
+            titleCentre.y - self.morphCachedTitleFrom.y));
+    self.morphChannel.transform = CGAffineTransformConcat(
+        CGAffineTransformMakeScale(channelScale, channelScale),
+        CGAffineTransformMakeTranslation(
+            channelCentre.x - self.morphCachedChannelFrom.x,
+            channelCentre.y - self.morphCachedChannelFrom.y));
     // Real labels stay put under the crossfade (no transform), so
     // cancelling the swipe restores them with no jump.
     self.titleLabel.transform = CGAffineTransformIdentity;
