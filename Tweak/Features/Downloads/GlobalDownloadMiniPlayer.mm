@@ -93,6 +93,27 @@ static BOOL YTKACEIsFullPlayer(UIViewController *controller) {
         [controller isKindOfClass:YTKACEAudioPlayerController.class];
 }
 
+static UIView *YTKACEFullPlayerView(void) {
+    UIViewController *controller = YTKACEGlobalWindow().rootViewController;
+    while (controller != nil) {
+        if (YTKACEIsFullPlayer(controller)) return controller.view;
+        if (controller.presentedViewController != nil) {
+            controller = controller.presentedViewController;
+        } else if ([controller isKindOfClass:UINavigationController.class]) {
+            UINavigationController *navigation = (UINavigationController *)controller;
+            for (UIViewController *child in navigation.viewControllers) {
+                if (YTKACEIsFullPlayer(child)) return child.view;
+            }
+            controller = navigation.visibleViewController;
+        } else if ([controller isKindOfClass:UITabBarController.class]) {
+            controller = ((UITabBarController *)controller).selectedViewController;
+        } else {
+            break;
+        }
+    }
+    return nil;
+}
+
 static BOOL YTKACEGlobalFullPlayerVisible(void) {
     UIViewController *controller = YTKACEGlobalWindow().rootViewController;
     while (controller != nil) {
@@ -658,6 +679,24 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
     dispatch_async(dispatch_get_main_queue(), ^{ [self refresh]; });
 }
 
+// Keep the real mini bar visible underneath the morphing full player
+// while it minimises: never bring it in front of the player mid-morph
+// (that pop, plus unhiding only after dismissal, read as a flash).
+- (void)placeCardInWindow:(UIWindow *)window {
+    if (window == nil || self.card == nil) return;
+    if (self.card.superview != window) {
+        [self.card removeFromSuperview];
+        [window addSubview:self.card];
+    }
+    UIView *playerView = self.fullPlayerHiding ? YTKACEFullPlayerView() : nil;
+    if (playerView != nil && playerView.window == window &&
+        playerView.superview == window) {
+        [window insertSubview:self.card belowSubview:playerView];
+    } else {
+        [window bringSubviewToFront:self.card];
+    }
+}
+
 - (void)refresh {
     [self buildUI];
     YTKACEDownloadPlaybackSession *session =
@@ -672,11 +711,7 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
     }
     UIWindow *window = YTKACEGlobalWindow();
     if (window == nil) return;
-    if (self.card.superview != window) {
-        [self.card removeFromSuperview];
-        [window addSubview:self.card];
-    }
-    [window bringSubviewToFront:self.card];
+    [self placeCardInWindow:window];
     self.audio = [URL.path containsString:@"/Downloads/Audio/"];
     self.artworkView.hidden = !self.audio;
     self.artworkView.image = self.audio ? YTKACEMediaArtworkImage(URL) : nil;
@@ -709,7 +744,7 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
                 [strongSelf updateProgress];
                 UIWindow *activeWindow = YTKACEGlobalWindow();
                 if (strongSelf.card.superview != activeWindow) [strongSelf refresh];
-                [activeWindow bringSubviewToFront:strongSelf.card];
+                [strongSelf placeCardInWindow:activeWindow];
             }];
     }
 }
