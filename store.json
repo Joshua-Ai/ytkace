@@ -3,7 +3,7 @@
   "identifier": "com.joshua.ytkace-music",
   "subtitle": "YTKACE with music-friendly Downloads",
   "description": "Personal SideStore source for Joshua's YTKACE music build: album covers, clean title/artist, Downloads search/sort, Arrange A-Z, Spotify-style mini bar.",
-  "iconURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace/main/screenshots/phone-template-product-red.png",
+  "iconURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace/main/ytkace-music-icon.png",
   "website": "https://github.com/Joshua-Ai/ytkace",
   "apps": [
     {
@@ -12,7 +12,7 @@
       "developerName": "itzzace / Joshua",
       "subtitle": "YouTube with music-friendly Downloads",
       "localizedDescription": "YTKACE 1.3.1 on YouTube 21.51.1 (iOS 17+) with music downloads: square album covers from YouTube Music, clean title/artist, search and Artist/Album sort, Arrange A-Z in playlists, Spotify-style mini bar with previous/play/next and swipe to dismiss.",
-      "iconURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace/main/screenshots/phone-template-product-red.png",
+      "iconURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace/main/ytkace-music-icon.png",
       "tintColor": "FF0000",
       "category": "entertainment",
       "versions": [
@@ -20,7 +20,7 @@
           "version": "21.51.15",
           "buildVersion": "21.51.15",
           "date": "2026-12-27T16:08:31Z",
-          "localizedDescription": "Music version v1.14\n\nFixes\n\u2022 Older songs now get their real YouTube Music album cover, even if the old cover was already square\n\u2022 If YouTube Music has no cover, iTunes is tried next; a square crop is only the last resort\n\u2022 No re-downloading \u2014 covers fill in automatically when you open Downloads",
+          "localizedDescription": "Music version v1.14\n\nFixes\n• Older songs now get their real YouTube Music album cover, even if the old cover was already square\n• If YouTube Music has no cover, iTunes is tried next; a square crop is only the last resort\n• No re-downloading — covers fill in automatically when you open Downloads",
           "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.14/YTKACE-music-ios17.ipa",
           "size": 145735972,
           "minOSVersion": "17.0"
