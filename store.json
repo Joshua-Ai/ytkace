@@ -17,12 +17,12 @@
       "category": "entertainment",
       "versions": [
         {
-          "version": "21.51.15",
-          "buildVersion": "21.51.15",
-          "date": "2026-12-27T16:08:31Z",
-          "localizedDescription": "Music version v1.14\n\nFixes\n• Older songs now get their real YouTube Music album cover, even if the old cover was already square\n• If YouTube Music has no cover, iTunes is tried next; a square crop is only the last resort\n• No re-downloading — covers fill in automatically when you open Downloads",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.14/YTKACE-music-ios17.ipa",
-          "size": 145735972,
+          "version": "21.51.16",
+          "buildVersion": "21.51.16",
+          "date": "2026-12-27T16:47:26Z",
+          "localizedDescription": "Music version v1.15\n\nImprovements\n\u2022 Playlist counts now show just the total number of songs, instead of downloaded / total",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.15/YTKACE-music-ios17.ipa",
+          "size": 145735584,
           "minOSVersion": "17.0"
         }
       ],
