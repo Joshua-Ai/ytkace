@@ -728,6 +728,7 @@ This requires a YouTube restart to take effect.";
 "End of video" = "End of video";
 "OK" = "OK";
 "%lu videos" = "%lu videos";
+"%lu songs" = "%lu songs";
 "Added to queue" = "Added to queue";
 "Audio only" = "Audio only";
 "Best available" = "Best available";
