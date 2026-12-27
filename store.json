@@ -20,7 +20,7 @@
           "version": "21.51.15",
           "buildVersion": "21.51.15",
           "date": "2026-12-27T16:08:31Z",
-          "localizedDescription": "Music Downloads v1.14: older songs now get their real YouTube Music album cover fetched (iTunes second, square crop only as last resort) even if their old cover was already square - no re-downloading.",
+          "localizedDescription": "Music version v1.14\n\nFixes\n\u2022 Older songs now get their real YouTube Music album cover, even if the old cover was already square\n\u2022 If YouTube Music has no cover, iTunes is tried next; a square crop is only the last resort\n\u2022 No re-downloading \u2014 covers fill in automatically when you open Downloads",
           "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/music-v1.14/YTKACE-music-ios17.ipa",
           "size": 145735972,
           "minOSVersion": "17.0"
