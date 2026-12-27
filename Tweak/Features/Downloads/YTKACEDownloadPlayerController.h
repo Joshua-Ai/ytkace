@@ -33,6 +33,7 @@ extern NSNotificationName const YTKACELibraryFullPlayerWillHideNotification;
 @property(nonatomic, assign) BOOL repeatEnabled;
 // 0 off, 1 repeat the queue, 2 repeat the current item.
 @property(nonatomic, assign) NSInteger repeatMode;
+@property(nonatomic, assign) BOOL shuffleEnabled;
 - (void)cycleRepeatMode;
 @property(nonatomic, assign) BOOL pauseAtEnd;
 @property(nonatomic, assign) float playbackRate;
@@ -52,6 +53,7 @@ extern NSNotificationName const YTKACELibraryFullPlayerWillHideNotification;
 - (void)stop;
 - (void)skipSegment:(NSDictionary<NSString *, id> *)segment;
 - (void)seekToTime:(NSTimeInterval)seconds;
+- (void)saveQueueState;
 
 @end
 

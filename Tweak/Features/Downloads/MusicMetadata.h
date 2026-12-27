@@ -1,4 +1,4 @@
-#import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -43,5 +43,12 @@ void YTKACEBackfillOldMusicCovers(void);
 
 // Center-crops image data to a square JPEG (nil if undecodable).
 NSData *_Nullable YTKACESquareArtworkData(NSData *_Nullable data);
+
+// Long-press "Edit song info": correct title/artist/album and pick a
+// cover (YouTube Music, iTunes, Photos, or remove). Manual covers are
+// marked so the old-song backfill never overwrites them.
+void YTKACEPresentMusicMetadataEditor(UIViewController *presenter,
+                                      NSURL *fileURL,
+                                      dispatch_block_t _Nullable completion);
 
 NS_ASSUME_NONNULL_END

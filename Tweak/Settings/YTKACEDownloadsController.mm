@@ -1673,6 +1673,7 @@ didSelectItemAtIndexPath:(NSIndexPath *)indexPath {
     YTKACEDownloadPlaybackSession *session = YTKACEDownloadPlaybackSession.sharedSession;
     [session loadURL:queue[(NSUInteger)start] playlist:queue index:start];
     session.queueTitle = title;
+    [session saveQueueState];
     [self openMiniPlayer];
 }
 
@@ -1950,6 +1951,13 @@ didSelectItemAtIndexPath:(NSIndexPath *)indexPath {
                              symbol:@"trash" handler:^(__unused UIAlertAction *action) {
             [self deleteURL:url];
         }] ?: NSNull.null,
+        [self nativeActionWithTitle:YTKACELocalized(@"Edit song info") asset:@""
+                             symbol:@"pencil.and.list.clipboard" handler:^(__unused UIAlertAction *action) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                YTKACEPresentMusicMetadataEditor(self, url, ^{ [self reloadFiles]; });
+            });
+        }] ?: NSNull.null,
         [self nativeActionWithTitle:YTKACELocalized(@"Rename") asset:@"pencil_24pt_3x_Normal"
                              symbol:@"pencil" handler:^(__unused UIAlertAction *action) {
             [self renameURL:url];
@@ -2004,6 +2012,10 @@ didSelectItemAtIndexPath:(NSIndexPath *)indexPath {
     [menu addAction:YTKACEMenuAction(YTKACELocalized(@"Delete"), @"trash", UIAlertActionStyleDestructive,
         ^(__unused UIAlertAction *action) {
             [self deleteURL:url];
+        })];
+    [menu addAction:YTKACEMenuAction(YTKACELocalized(@"Edit song info"), @"pencil.and.list.clipboard", UIAlertActionStyleDefault,
+        ^(__unused UIAlertAction *action) {
+            YTKACEPresentMusicMetadataEditor(self, url, ^{ [self reloadFiles]; });
         })];
     [menu addAction:YTKACEMenuAction(YTKACELocalized(@"Rename"), @"pencil", UIAlertActionStyleDefault,
         ^(__unused UIAlertAction *action) {

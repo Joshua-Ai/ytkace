@@ -200,6 +200,7 @@ static YTKACEDownloadPlaybackSession *YTKACESharedPlaybackSession;
     [NSNotificationCenter.defaultCenter addObserver:self
         selector:@selector(downloadInfoChanged:)
         name:YTKACEDownloadInfoDidChangeNotification object:nil];
+    [self restoreQueueState];
     return self;
 }
 
@@ -218,6 +219,84 @@ static YTKACEDownloadPlaybackSession *YTKACESharedPlaybackSession;
 - (void)cycleRepeatMode {
     self.repeatMode = (self.repeatMode + 1) % 3;
     [self notifyChange];
+}
+
+
+static NSString *const YTKACEQueueStateKey = @"YTKACE.Preference.Downloads.QueueState";
+
+- (NSString *)queuePathForURL:(NSURL *)URL {
+    NSString *root = YTKACEDownloadsRootDirectory().URLByStandardizingPath.path;
+    NSString *path = URL.URLByStandardizingPath.path;
+    NSString *prefix = [root stringByAppendingString:@"/"];
+    return [path hasPrefix:prefix] ? [path substringFromIndex:prefix.length] : path;
+}
+
+- (void)saveQueueState {
+    if (self.currentURL == nil || self.playlist.count == 0) {
+        YTKACESetPreferenceObject(YTKACEQueueStateKey, nil);
+        return;
+    }
+    NSMutableArray<NSString *> *paths = [NSMutableArray array];
+    for (NSURL *URL in self.playlist) [paths addObject:[self queuePathForURL:URL]];
+    NSTimeInterval position = self.pendingSeekElapsed >= 0.0
+        ? self.pendingSeekElapsed
+        : CMTimeGetSeconds(self.player.currentTime);
+    if (!isfinite(position) || position < 0.0) position = 0.0;
+    YTKACESetPreferenceObject(YTKACEQueueStateKey, @{
+        @"paths": paths,
+        @"index": @(self.currentIndex == NSNotFound ? 0 : self.currentIndex),
+        @"position": @(position),
+        @"repeat": @(self.repeatMode),
+        @"shuffle": @(self.shuffleEnabled),
+        @"title": self.queueTitle ?: @"",
+        @"rate": @(self.playbackRate)
+    });
+}
+
+- (void)restoreQueueState {
+    id saved = YTKACEPreferenceObject(YTKACEQueueStateKey);
+    if (![saved isKindOfClass:NSDictionary.class]) return;
+    NSArray *paths = saved[@"paths"];
+    if (![paths isKindOfClass:NSArray.class] || paths.count == 0) return;
+    NSURL *root = YTKACEDownloadsRootDirectory();
+    NSMutableArray<NSURL *> *URLs = [NSMutableArray array];
+    NSMutableArray<NSNumber *> *kept = [NSMutableArray array];
+    for (NSUInteger i = 0; i < paths.count; i++) {
+        if (![paths[i] isKindOfClass:NSString.class]) continue;
+        NSString *path = paths[i];
+        NSURL *URL = [path hasPrefix:@"/"]
+            ? [NSURL fileURLWithPath:path]
+            : [root URLByAppendingPathComponent:path];
+        if ([NSFileManager.defaultManager fileExistsAtPath:URL.path]) {
+            [URLs addObject:URL];
+            [kept addObject:@(i)];
+        }
+    }
+    if (URLs.count == 0) return;
+    NSInteger wanted = [saved[@"index"] integerValue];
+    NSInteger index = 0;
+    for (NSUInteger i = 0; i < kept.count; i++) {
+        if (kept[i].integerValue <= wanted) index = (NSInteger)i;
+    }
+    self.playlist = URLs;
+    self.currentIndex = index;
+    self.currentURL = URLs[(NSUInteger)index];
+    self.repeatMode = [saved[@"repeat"] integerValue];
+    self.shuffleEnabled = [saved[@"shuffle"] boolValue];
+    NSString *title = saved[@"title"];
+    self.queueTitle = [title isKindOfClass:NSString.class] && title.length != 0
+        ? title : nil;
+    float rate = [saved[@"rate"] floatValue];
+    if (rate >= 0.25f) self.playbackRate = rate;
+    [self.player replaceCurrentItemWithPlayerItem:
+        [AVPlayerItem playerItemWithURL:self.currentURL]];
+    [self.player pause];
+    NSTimeInterval position = [saved[@"position"] doubleValue];
+    if (isfinite(position) && position > 0.0) {
+        [self.player seekToTime:CMTimeMakeWithSeconds(position, 600)
+            toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero];
+    }
+    [self loadSponsorSegmentsForURL:self.currentURL];
 }
 
 - (void)setAutoplayEnabled:(BOOL)autoplayEnabled {
@@ -526,6 +605,7 @@ static void YTKACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
     (void)notification;
     self.continueInBackground = self.player.rate != 0.0f;
     [self rememberPosition];
+    [self saveQueueState];
 }
 
 - (void)applicationDidEnterBackground:(NSNotification *)notification {
@@ -557,6 +637,7 @@ static void YTKACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
 - (void)loadURL:(NSURL *)URL
        playlist:(NSArray<NSURL *> *)playlist
           index:(NSInteger)index {
+    if (![playlist isEqualToArray:self.playlist]) self.shuffleEnabled = NO;
     self.playlist = playlist ?: @[];
     self.currentIndex = index;
     if (URL == nil) {
@@ -743,7 +824,7 @@ static void YTKACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
                                      queue:dispatch_get_main_queue()
                                 usingBlock:^(__unused CMTime time) {
         YTKACEDownloadPlaybackSession *strongSelf = weakSelf;
-        if (strongSelf.player.rate != 0.0f) [strongSelf rememberPosition];
+        if (strongSelf.player.rate != 0.0f) { [strongSelf rememberPosition]; [strongSelf saveQueueState]; }
     }];
 }
 
@@ -834,6 +915,8 @@ static void YTKACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
     self.currentIndex = NSNotFound;
     [[YTKACELibraryPiP sharedPiP] stop];
     self.lastNowPlayingInfo = nil;
+    self.shuffleEnabled = NO;
+    [self saveQueueState];
     [self releaseRemoteCommands];
     [NSNotificationCenter.defaultCenter
         postNotificationName:YTKACEDownloadPlaybackDidStopNotification object:self];
@@ -860,6 +943,7 @@ static void YTKACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
 }
 
 - (void)notifyChange {
+    [self saveQueueState];
     [self updateNowPlayingInfo];
     dispatch_async(dispatch_get_main_queue(), ^{
         [NSNotificationCenter.defaultCenter

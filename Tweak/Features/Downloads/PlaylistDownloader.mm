@@ -392,7 +392,12 @@ static void YTKACEStartPlaylistDownload(NSArray<NSDictionary *> *items,
     YTKACEDownloadLog(@"playlist", @"picked=%lu already saved=%lu",
         (unsigned long)picked.count, (unsigned long)(picked.count - queue.count));
     if (queue.count == 0) {
-        if ([group[@"id"] length] != 0) {
+        if ([group[@"target"] length] != 0) {
+            YTKACEDownloadPlaylist *target = [store playlistWithIdentifier:group[@"target"]];
+            NSMutableArray<NSString *> *keys = [NSMutableArray array];
+            for (NSDictionary *item in picked) [keys addObject:[store keyForVideoID:item[@"videoId"] audioOnly:audioOnly]];
+            if (target != nil) [store addKeys:keys toPlaylist:target];
+        } else if ([group[@"id"] length] != 0) {
             [store recordDownloadOfPlaylist:group[@"id"] title:group[@"title"]
                                    videoIDs:[picked valueForKey:@"videoId"] audioOnly:audioOnly];
         }
@@ -414,7 +419,13 @@ static void YTKACEStartPlaylistDownload(NSArray<NSDictionary *> *items,
             YTKACEShowNotice([NSString stringWithFormat:
                 YTKACELocalized(@"Preparing %lu videos"),
                 (unsigned long)queue.count]);
-            if (!sharesFile && !savesToPhotos && [group[@"id"] length] != 0) {
+            if (!sharesFile && !savesToPhotos && [group[@"target"] length] != 0) {
+                YTKACEDownloadPlaylistStore *store2 = YTKACEDownloadPlaylistStore.sharedStore;
+                YTKACEDownloadPlaylist *target = [store2 playlistWithIdentifier:group[@"target"]];
+                NSMutableArray<NSString *> *keys = [NSMutableArray array];
+                for (NSDictionary *item in picked) [keys addObject:[store2 keyForVideoID:item[@"videoId"] audioOnly:audioOnly]];
+                if (target != nil) [store2 addKeys:keys toPlaylist:target];
+            } else if (!sharesFile && !savesToPhotos && [group[@"id"] length] != 0) {
                 [YTKACEDownloadPlaylistStore.sharedStore
                     recordDownloadOfPlaylist:group[@"id"]
                                        title:group[@"title"]
@@ -763,6 +774,109 @@ static void YTKACEFetchFullPlaylist(NSString *playlistID, void (^completion)(NSA
         YTKACEDownloadLog(@"playlist", @"fetched %lu items in %lu pages for %@", (unsigned long)items.count,
                           (unsigned long)pages, playlistID);
         dispatch_async(dispatch_get_main_queue(), ^{ completion(items.count != 0 ? items : nil); });
+    });
+}
+
+
+NSString *YTKACEPlaylistIDFromLink(NSString *link) {
+    NSString *text = [link stringByTrimmingCharactersInSet:
+        NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (text.length == 0) return nil;
+    NSURLComponents *components = [NSURLComponents componentsWithString:text];
+    for (NSURLQueryItem *item in components.queryItems) {
+        if ([item.name isEqualToString:@"list"] && item.value.length != 0) {
+            return item.value;
+        }
+    }
+    NSRange marker = [text rangeOfString:@"list="];
+    if (marker.location != NSNotFound) {
+        NSString *rest = [text substringFromIndex:NSMaxRange(marker)];
+        NSCharacterSet *stop = [NSCharacterSet characterSetWithCharactersInString:@"&#? \t\n"];
+        NSRange end = [rest rangeOfCharacterFromSet:stop];
+        return end.location == NSNotFound ? rest : [rest substringToIndex:end.location];
+    }
+    if ([text rangeOfString:@"://"].location == NSNotFound &&
+        [text rangeOfString:@" "].location == NSNotFound) return text;
+    return nil;
+}
+
+void YTKACECheckPlaylistForNewSongs(YTKACEDownloadPlaylist *playlist,
+                                    UIViewController *presenter,
+                                    UIView *source, BOOL manual) {
+    NSString *playlistID = playlist.sourcePlaylistID;
+    if (playlistID.length == 0 && playlist.youtubeID.length != 0 &&
+        ![playlist.youtubeID hasPrefix:@"list:"]) {
+        playlistID = playlist.youtubeID;
+        if ([playlistID hasSuffix:@"#audio"]) {
+            playlistID = [playlistID substringToIndex:playlistID.length - 6];
+        }
+    }
+    if (playlistID.length == 0) {
+        if (manual) YTKACEShowNotice(YTKACELocalized(
+            @"Link a YouTube playlist first (••• menu)."));
+        return;
+    }
+    if (manual) YTKACEShowNotice(YTKACELocalized(@"Checking playlist…"));
+    __weak UIViewController *weakPresenter = presenter;
+    __weak UIView *weakSource = source;
+    YTKACEFetchFullPlaylist(playlistID, ^(NSArray<NSDictionary *> *items) {
+        UIViewController *strongPresenter = weakPresenter;
+        if (strongPresenter == nil) return;
+        if (items.count == 0) {
+            if (manual) YTKACEShowNotice(YTKACELocalized(
+                @"Couldn't read that playlist. It may be private."));
+            return;
+        }
+        YTKACEDownloadPlaylistStore *store = YTKACEDownloadPlaylistStore.sharedStore;
+        NSDictionary<NSString *, NSURL *> *library = [store libraryFilesByKey];
+        BOOL audioOnly = playlist.sourceAudioOnly ||
+            [playlist.youtubeID hasSuffix:@"#audio"];
+        if (!audioOnly) {
+            for (NSString *key in playlist.items) {
+                if ([key hasSuffix:@"#audio"]) { audioOnly = YES; break; }
+            }
+        }
+        NSMutableArray<NSDictionary *> *fresh = [NSMutableArray array];
+        for (NSDictionary *item in items) {
+            NSString *key = [store keyForVideoID:item[@"videoId"] audioOnly:audioOnly];
+            if (![playlist.items containsObject:key] && library[key] == nil) {
+                [fresh addObject:item];
+            } else if ([playlist.items containsObject:key] && library[key] == nil &&
+                       playlist.downloaded) {
+                [fresh addObject:item];
+            }
+        }
+        if (fresh.count == 0) {
+            if (manual) YTKACEShowNotice(YTKACELocalized(@"No new songs"));
+            return;
+        }
+        NSMutableArray<NSString *> *names = [NSMutableArray array];
+        for (NSUInteger i = 0; i < MIN(fresh.count, (NSUInteger)5); i++) {
+            [names addObject:fresh[i][@"title"] ?: fresh[i][@"videoId"]];
+        }
+        NSString *message = [names componentsJoinedByString:@"\n"];
+        if (fresh.count > 5) {
+            message = [message stringByAppendingFormat:@"\n… +%lu more",
+                (unsigned long)(fresh.count - 5)];
+        }
+        UIAlertController *alert = [UIAlertController
+            alertControllerWithTitle:[NSString stringWithFormat:
+                YTKACELocalized(@"%lu new songs in %@"),
+                (unsigned long)fresh.count, playlist.title]
+            message:message preferredStyle:UIAlertControllerStyleAlert];
+        NSDictionary *group = @{@"id": playlistID, @"title": playlist.title ?: @"",
+                                @"target": playlist.identifier ?: @""};
+        [alert addAction:[UIAlertAction
+            actionWithTitle:YTKACELocalized(@"Download them")
+            style:UIAlertActionStyleDefault
+            handler:^(__unused UIAlertAction *action) {
+                YTKACEStartPlaylistDownload(fresh, nil, 0, audioOnly,
+                                           weakSource ?: strongPresenter.view, group);
+            }]];
+        [alert addAction:[UIAlertAction
+            actionWithTitle:YTKACELocalized(@"Not now")
+            style:UIAlertActionStyleCancel handler:nil]];
+        [strongPresenter presentViewController:alert animated:YES completion:nil];
     });
 }
 

@@ -77,6 +77,8 @@ void YTKACEDeleteDownloadedFile(NSURL *URL) {
         @"items": self.items ?: @[]
     } mutableCopy];
     if (self.youtubeID.length != 0) value[@"youtube"] = self.youtubeID;
+    if (self.sourcePlaylistID.length != 0) value[@"source"] = self.sourcePlaylistID;
+    value[@"sourceAudio"] = @(self.sourceAudioOnly);
     if (self.originalItems.count != 0) value[@"originalItems"] = self.originalItems;
     return value;
 }
@@ -89,6 +91,8 @@ void YTKACEDeleteDownloadedFile(NSURL *URL) {
     playlist.identifier = identifier;
     playlist.title = [value[@"title"] isKindOfClass:NSString.class] ? value[@"title"] : @"";
     playlist.youtubeID = [value[@"youtube"] isKindOfClass:NSString.class] ? value[@"youtube"] : nil;
+    playlist.sourcePlaylistID = [value[@"source"] isKindOfClass:NSString.class] ? value[@"source"] : nil;
+    playlist.sourceAudioOnly = [value[@"sourceAudio"] boolValue];
     playlist.downloaded = [value[@"downloaded"] boolValue];
     playlist.created = [NSDate dateWithTimeIntervalSince1970:[value[@"created"] doubleValue]];
     playlist.items = [NSMutableArray array];
@@ -217,6 +221,10 @@ void YTKACEDeleteDownloadedFile(NSURL *URL) {
         [self.storage addObject:playlist];
     }
     playlist.title = title.length != 0 ? title : playlist.title;
+    NSString *sourceID = groupID;
+    if ([sourceID hasSuffix:@"#audio"]) sourceID = [sourceID substringToIndex:sourceID.length - 6];
+    if (![sourceID hasPrefix:@"list:"]) playlist.sourcePlaylistID = sourceID;
+    playlist.sourceAudioOnly = audioOnly;
     playlist.created = NSDate.date;
     for (NSString *videoID in videoIDs) {
         if (videoID.length == 0) continue;
@@ -231,6 +239,12 @@ void YTKACEDeleteDownloadedFile(NSURL *URL) {
 - (void)renamePlaylist:(YTKACEDownloadPlaylist *)playlist title:(NSString *)title {
     if (title.length == 0) return;
     playlist.title = title;
+    [self save];
+}
+
+- (void)setSourcePlaylistID:(NSString *)playlistID audioOnly:(BOOL)audioOnly forPlaylist:(YTKACEDownloadPlaylist *)playlist {
+    playlist.sourcePlaylistID = playlistID.length != 0 ? playlistID : nil;
+    playlist.sourceAudioOnly = audioOnly;
     [self save];
 }
 

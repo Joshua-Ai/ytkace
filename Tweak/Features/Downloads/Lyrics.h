@@ -16,4 +16,8 @@ void YTKACEFetchLyrics(NSString *title,
 // sorted by time. Plain lyrics become lines with time = -1.
 NSArray<NSDictionary *> *YTKACEParseLyrics(NSDictionary *lyrics);
 
+// Malayalam -> Latin letters (romanisation, not translation). Nil when
+// the line has no Malayalam script.
+NSString *_Nullable YTKACERomanisedMalayalam(NSString *_Nullable text);
+
 NS_ASSUME_NONNULL_END

@@ -5,6 +5,10 @@
 #import "MediaArtwork.h"
 
 #import <UIKit/UIKit.h>
+#import "../../Runtime/Localization.h"
+#import "../../UI/Notice.h"
+#import <PhotosUI/PhotosUI.h>
+#import <objc/runtime.h>
 #import <sys/xattr.h>
 
 static const char *YTKACEMusicAttribute = "com.ytkace.music";
@@ -333,7 +337,8 @@ static void YTKACEBackfillOne(NSURL *fileURL, BOOL *didNetwork) {
     // Older marks ("existing" square thumbnail art, "backfill", "crop")
     // mean the real album art was never fetched: retry those.
     if ([coverMark isEqualToString:@"ytmusic"] ||
-        [coverMark isEqualToString:@"itunes"]) return;
+        [coverMark isEqualToString:@"itunes"] ||
+        [coverMark isEqualToString:@"manual"]) return;
     if ([coverMark hasPrefix:@"none:"] || [coverMark hasPrefix:@"crop:"]) {
         NSTimeInterval tried = [[coverMark componentsSeparatedByString:@":"]
             .lastObject doubleValue];
@@ -470,4 +475,197 @@ void YTKACEBackfillOldMusicCovers(void) {
             });
         }
     });
+}
+
+
+// MARK: - Edit song info (long-press)
+
+static void YTKACEApplyManualCover(NSURL *fileURL, NSData *artwork,
+                                   NSString *source,
+                                   dispatch_block_t completion) {
+    NSURL *sidecar = [fileURL.URLByDeletingPathExtension
+        URLByAppendingPathExtension:@"jpg"];
+    if (artwork.length != 0) {
+        [artwork writeToURL:sidecar atomically:YES];
+    } else {
+        [NSFileManager.defaultManager removeItemAtURL:sidecar error:nil];
+        [NSFileManager.defaultManager removeItemAtURL:
+            [fileURL.URLByDeletingPathExtension
+                URLByAppendingPathExtension:@"png"] error:nil];
+    }
+    NSMutableDictionary *metadata =
+        [YTKACEStoredMusicMetadata(fileURL) mutableCopy]
+            ?: [NSMutableDictionary dictionary];
+    if (metadata[@"title"] == nil) metadata[@"title"] = YTKACEMusicTitleForURL(fileURL);
+    if (metadata[@"artist"] == nil && YTKACEMusicArtistForURL(fileURL) != nil) {
+        metadata[@"artist"] = YTKACEMusicArtistForURL(fileURL);
+    }
+    metadata[@"cover"] = source;
+    YTKACEStoreMusicMetadata(fileURL, metadata);
+    YTKACEInvalidateMediaInfo(fileURL);
+    [NSNotificationCenter.defaultCenter
+        postNotificationName:@"YTKACEDownloadLibraryChanged" object:nil];
+    if (completion != nil) completion();
+}
+
+@interface YTKACECoverPickerDelegate : NSObject <PHPickerViewControllerDelegate>
+@property(nonatomic, copy) NSURL *fileURL;
+@property(nonatomic, copy) dispatch_block_t completion;
+@end
+
+@implementation YTKACECoverPickerDelegate
+- (void)picker:(PHPickerViewController *)picker
+    didFinishPicking:(NSArray<PHPickerResult *> *)results {
+    [picker dismissViewControllerAnimated:YES completion:nil];
+    NSItemProvider *provider = results.firstObject.itemProvider;
+    if (provider == nil) return;
+    NSURL *fileURL = self.fileURL;
+    dispatch_block_t completion = self.completion;
+    [provider loadObjectOfClass:UIImage.class
+              completionHandler:^(__kindof id<NSItemProviderReading> object,
+                                  __unused NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            UIImage *image = [object isKindOfClass:UIImage.class] ? object : nil;
+            NSData *square = YTKACESquareArtworkData(
+                image != nil ? UIImageJPEGRepresentation(image, 0.95) : nil);
+            if (square.length != 0) {
+                YTKACEApplyManualCover(fileURL, square, @"manual", completion);
+                YTKACEShowNotice(YTKACELocalized(@"Cover updated"));
+            }
+        });
+    }];
+}
+@end
+
+void YTKACEPresentMusicMetadataEditor(UIViewController *presenter,
+                                      NSURL *fileURL,
+                                      dispatch_block_t completion) {
+    if (presenter == nil || fileURL == nil) return;
+    UIAlertController *alert = [UIAlertController
+        alertControllerWithTitle:YTKACELocalized(@"Edit song info")
+        message:nil preferredStyle:UIAlertControllerStyleAlert];
+    NSArray<NSString *> *fields = @[@"title", @"artist", @"album"];
+    NSArray<NSString *> *labels = @[YTKACELocalized(@"Title"),
+                                    YTKACELocalized(@"Artist"),
+                                    YTKACELocalized(@"Album")];
+    NSArray<NSString *> *values = @[
+        YTKACEMusicTitleForURL(fileURL) ?: @"",
+        YTKACEMusicArtistForURL(fileURL) ?: @"",
+        YTKACEMusicAlbumForURL(fileURL) ?: @""];
+    for (NSUInteger i = 0; i < fields.count; i++) {
+        NSString *label = labels[i];
+        NSString *value = values[i];
+        [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+            field.placeholder = label;
+            field.text = value;
+            field.clearButtonMode = UITextFieldViewModeWhileEditing;
+        }];
+    }
+    __weak UIAlertController *weakAlert = alert;
+    [alert addAction:[UIAlertAction
+        actionWithTitle:YTKACELocalized(@"Save")
+        style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction *action) {
+            NSMutableDictionary *metadata =
+                [YTKACEStoredMusicMetadata(fileURL) mutableCopy]
+                    ?: [NSMutableDictionary dictionary];
+            for (NSUInteger i = 0; i < fields.count; i++) {
+                NSString *value = [weakAlert.textFields[i].text
+                    stringByTrimmingCharactersInSet:
+                        NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                if (value.length != 0) metadata[fields[i]] = value;
+                else [metadata removeObjectForKey:fields[i]];
+            }
+            YTKACEStoreMusicMetadata(fileURL, metadata);
+            YTKACEInvalidateMediaInfo(fileURL);
+            [NSNotificationCenter.defaultCenter
+                postNotificationName:@"YTKACEDownloadLibraryChanged" object:nil];
+            if (completion != nil) completion();
+        }]];
+    [alert addAction:[UIAlertAction
+        actionWithTitle:YTKACELocalized(@"Change cover…")
+        style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction *action) {
+            UIAlertController *sheet = [UIAlertController
+                alertControllerWithTitle:YTKACELocalized(@"Change cover")
+                message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+            [sheet addAction:[UIAlertAction
+                actionWithTitle:YTKACELocalized(@"YouTube Music cover")
+                style:UIAlertActionStyleDefault
+                handler:^(__unused UIAlertAction *a) {
+                    YTKACEShowNotice(YTKACELocalized(@"Fetching cover…"));
+                    YTKACEFetchMusicArtwork(YTKACEStoredVideoID(fileURL),
+                        YTKACEMusicTitleForURL(fileURL),
+                        YTKACEMusicArtistForURL(fileURL),
+                        ^(NSData *artwork, NSDictionary *extra) {
+                        dispatch_async(dispatch_get_main_queue(), ^{
+                            if (artwork.length != 0) {
+                                YTKACEApplyManualCover(fileURL, artwork,
+                                    extra[@"cover"] ?: @"manual", completion);
+                                YTKACEShowNotice(YTKACELocalized(@"Cover updated"));
+                            } else {
+                                YTKACEShowNotice(YTKACELocalized(@"No cover found"));
+                            }
+                        });
+                    });
+                }]];
+            [sheet addAction:[UIAlertAction
+                actionWithTitle:YTKACELocalized(@"iTunes cover")
+                style:UIAlertActionStyleDefault
+                handler:^(__unused UIAlertAction *a) {
+                    YTKACEShowNotice(YTKACELocalized(@"Fetching cover…"));
+                    YTKACEFetchITunesArtwork(YTKACEMusicTitleForURL(fileURL),
+                        YTKACEMusicArtistForURL(fileURL),
+                        ^(NSData *artwork, NSDictionary *extra) {
+                        dispatch_async(dispatch_get_main_queue(), ^{
+                            if (artwork.length != 0) {
+                                YTKACEApplyManualCover(fileURL, artwork,
+                                    extra[@"cover"] ?: @"manual", completion);
+                                YTKACEShowNotice(YTKACELocalized(@"Cover updated"));
+                            } else {
+                                YTKACEShowNotice(YTKACELocalized(@"No cover found"));
+                            }
+                        });
+                    });
+                }]];
+            [sheet addAction:[UIAlertAction
+                actionWithTitle:YTKACELocalized(@"Choose from Photos")
+                style:UIAlertActionStyleDefault
+                handler:^(__unused UIAlertAction *a) {
+                    PHPickerConfiguration *config =
+                        [[PHPickerConfiguration alloc] init];
+                    config.selectionLimit = 1;
+                    config.filter = PHPickerFilter.imagesFilter;
+                    PHPickerViewController *picker =
+                        [[PHPickerViewController alloc]
+                            initWithConfiguration:config];
+                    YTKACECoverPickerDelegate *delegate =
+                        [YTKACECoverPickerDelegate new];
+                    delegate.fileURL = fileURL;
+                    delegate.completion = completion;
+                    picker.delegate = delegate;
+                    objc_setAssociatedObject(picker, "YTKACECoverDelegate",
+                        delegate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                    [presenter presentViewController:picker
+                                            animated:YES completion:nil];
+                }]];
+            [sheet addAction:[UIAlertAction
+                actionWithTitle:YTKACELocalized(@"Remove cover")
+                style:UIAlertActionStyleDestructive
+                handler:^(__unused UIAlertAction *a) {
+                    YTKACEApplyManualCover(fileURL, nil, @"manual", completion);
+                }]];
+            [sheet addAction:[UIAlertAction
+                actionWithTitle:YTKACELocalized(@"Cancel")
+                style:UIAlertActionStyleCancel handler:nil]];
+            sheet.popoverPresentationController.sourceView = presenter.view;
+            sheet.popoverPresentationController.sourceRect =
+                CGRectMake(CGRectGetMidX(presenter.view.bounds),
+                           CGRectGetMidY(presenter.view.bounds), 1, 1);
+            [presenter presentViewController:sheet animated:YES completion:nil];
+        }]];
+    [alert addAction:[UIAlertAction
+        actionWithTitle:YTKACELocalized(@"Cancel")
+        style:UIAlertActionStyleCancel handler:nil]];
+    [presenter presentViewController:alert animated:YES completion:nil];
 }

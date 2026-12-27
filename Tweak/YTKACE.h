@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 
 @class UIView;
+@class UIViewController;
 @class CALayer;
 @class UIImage;
 @class UIColor;
@@ -148,6 +149,9 @@ void YTKACEInstallCopyCommentHooks(void);
 void YTKACEInstallProfilePictureHooks(void);
 void YTKACEInstallPostImageSaverHooks(void);
 void YTKACEInstallPlaylistDownloaderHooks(void);
+@class YTKACEDownloadPlaylist;
+NSString * _Nullable YTKACEPlaylistIDFromLink(NSString * _Nullable link);
+void YTKACECheckPlaylistForNewSongs(YTKACEDownloadPlaylist *playlist, UIViewController *presenter, UIView * _Nullable source, BOOL manual);
 BOOL YTKACEProductIdentifierMatches(NSString * _Nullable identifier);
 BOOL YTKACEViewIsInsidePlayerOverlay(UIView *view);
 void YTKACEHideProductSubtree(UIView *view);

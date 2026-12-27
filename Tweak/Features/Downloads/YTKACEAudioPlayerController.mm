@@ -181,6 +181,9 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 @property(nonatomic, assign) NSInteger sleepMinutes;
 @property(nonatomic, copy) NSURL *artworkURL;
 @property(nonatomic, strong) UIButton *lyricsButton;
+@property(nonatomic, strong) UIButton *romanButton;
+@property(nonatomic, assign) BOOL romanEnabled;
+@property(nonatomic, strong) UIColor *coverTint;
 @property(nonatomic, strong) UIView *lyricsPanel;
 @property(nonatomic, strong) UITableView *lyricsTable;
 @property(nonatomic, strong) UILabel *lyricsStatus;
@@ -213,7 +216,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 
 - (void)applyTheme {
     self.view.backgroundColor = UIColor.clearColor;
-    self.backgroundView.backgroundColor =
+    self.backgroundView.backgroundColor = self.coverTint ?:
         YTKACEInterfaceBackgroundColor(self.traitCollection);
     self.morphCard.backgroundColor =
         [UIColor colorWithWhite:0.13 alpha:0.97];
@@ -225,16 +228,20 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         YTKACEInterfaceSurfaceColor(self.traitCollection);
     self.artworkView.backgroundColor =
         YTKACEInterfaceSurfaceColor(self.traitCollection);
-    self.titleLabel.textColor = UIColor.labelColor;
-    self.channelLabel.textColor = UIColor.secondaryLabelColor;
-    self.positionLabel.textColor = UIColor.secondaryLabelColor;
-    self.elapsedLabel.textColor = UIColor.secondaryLabelColor;
-    self.durationLabel.textColor = UIColor.secondaryLabelColor;
+    BOOL tinted = self.coverTint != nil;
+    self.titleLabel.textColor = tinted ? UIColor.whiteColor : UIColor.labelColor;
+    UIColor *secondary = tinted ? [UIColor colorWithWhite:1.0 alpha:0.72]
+                                : UIColor.secondaryLabelColor;
+    self.channelLabel.textColor = secondary;
+    self.positionLabel.textColor = secondary;
+    self.elapsedLabel.textColor = secondary;
+    self.durationLabel.textColor = secondary;
     YTKACEStyleAudioSlider(self.slider);
     self.slider.maximumTrackTintColor = UIColor.tertiaryLabelColor;
     self.playButton.tintColor = UIColor.labelColor;
-    self.lyricsPanel.backgroundColor =
-        YTKACEInterfaceSurfaceColor(self.traitCollection);
+    self.lyricsPanel.backgroundColor = self.coverTint != nil
+        ? [self.coverTint colorWithAlphaComponent:0.55]
+        : YTKACEInterfaceSurfaceColor(self.traitCollection);
     self.lyricsButton.tintColor = self.lyricsVisible
         ? UIColor.systemRedColor : UIColor.labelColor;
     [self.lyricsTable reloadData];
@@ -580,6 +587,21 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     self.lyricsStatus.translatesAutoresizingMaskIntoConstraints = NO;
     [self.lyricsPanel addSubview:self.lyricsStatus];
 
+    self.romanEnabled = [YTKACEPreferenceObject(
+        @"YTKACE.Preference.Downloads.RomanisedLyrics") boolValue];
+    self.romanButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [self.romanButton setTitle:@"Aa" forState:UIControlStateNormal];
+    self.romanButton.titleLabel.font =
+        [UIFont systemFontOfSize:15.0 weight:UIFontWeightBold];
+    self.romanButton.accessibilityLabel =
+        YTKACELocalized(@"Romanised lyrics");
+    self.romanButton.layer.cornerRadius = 16.0;
+    self.romanButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.romanButton addTarget:self action:@selector(toggleRomanised)
+               forControlEvents:UIControlEventTouchUpInside];
+    [self.lyricsPanel addSubview:self.romanButton];
+    [self updateRomanButton];
+
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
     // Centre the WHOLE lyrics block in the player: a square panel (same
     // footprint as the cover) centred horizontally on the screen and
@@ -606,8 +628,37 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         [self.lyricsTable.bottomAnchor constraintEqualToAnchor:self.lyricsPanel.bottomAnchor],
         [self.lyricsStatus.centerYAnchor constraintEqualToAnchor:self.lyricsPanel.centerYAnchor],
         [self.lyricsStatus.leadingAnchor constraintEqualToAnchor:self.lyricsPanel.leadingAnchor constant:24.0],
-        [self.lyricsStatus.trailingAnchor constraintEqualToAnchor:self.lyricsPanel.trailingAnchor constant:-24.0]
+        [self.lyricsStatus.trailingAnchor constraintEqualToAnchor:self.lyricsPanel.trailingAnchor constant:-24.0],
+        [self.romanButton.topAnchor constraintEqualToAnchor:self.lyricsPanel.topAnchor constant:8.0],
+        [self.romanButton.trailingAnchor constraintEqualToAnchor:self.lyricsPanel.trailingAnchor constant:-8.0],
+        [self.romanButton.widthAnchor constraintEqualToConstant:40.0],
+        [self.romanButton.heightAnchor constraintEqualToConstant:32.0]
     ]];
+}
+
+- (void)updateRomanButton {
+    self.romanButton.backgroundColor = self.romanEnabled
+        ? UIColor.systemRedColor : UIColor.tertiarySystemFillColor;
+    [self.romanButton setTitleColor:self.romanEnabled
+        ? UIColor.whiteColor : UIColor.labelColor
+        forState:UIControlStateNormal];
+}
+
+- (void)toggleRomanised {
+    self.romanEnabled = !self.romanEnabled;
+    YTKACESetPreferenceObject(
+        @"YTKACE.Preference.Downloads.RomanisedLyrics",
+        @(self.romanEnabled));
+    [self updateRomanButton];
+    [self.lyricsTable reloadData];
+    [self centreLyricRow:self.currentLyricIndex animated:NO];
+}
+
+- (NSString *)displayLyricText:(NSString *)text {
+    if (!self.romanEnabled) return text;
+    NSString *roman = YTKACERomanisedMalayalam(text);
+    return roman.length != 0
+        ? [NSString stringWithFormat:@"%@\n%@", text, roman] : text;
 }
 
 - (void)toggleLyrics {
@@ -999,6 +1050,53 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     [self refresh];
 }
 
+- (void)updateCoverTintWithArtwork:(UIImage *)artwork {
+    // Cheap average colour: draw the cover into 1x1, darken it so
+    // white text stays readable. No blur, fine on iPhone 11.
+    UIColor *tint = nil;
+    if (artwork != nil && artwork.size.width > 0.0) {
+        UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc]
+            initWithSize:CGSizeMake(1.0, 1.0)];
+        UIImage *pixel = [renderer imageWithActions:
+            ^(__unused UIGraphicsImageRendererContext *context) {
+            [artwork drawInRect:CGRectMake(0.0, 0.0, 1.0, 1.0)];
+        }];
+        CGImageRef image = pixel.CGImage;
+        if (image != NULL) {
+            unsigned char bytes[4] = {0, 0, 0, 0};
+            CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+            CGContextRef context = CGBitmapContextCreate(bytes, 1, 1, 8, 4,
+                space, kCGImageAlphaPremultipliedLast);
+            if (context != NULL) {
+                CGContextDrawImage(context, CGRectMake(0, 0, 1, 1), image);
+                CGContextRelease(context);
+                CGFloat r = bytes[0] / 255.0, g = bytes[1] / 255.0;
+                CGFloat b = bytes[2] / 255.0;
+                // Darken toward black, keep the hue.
+                tint = [UIColor colorWithRed:r * 0.38 green:g * 0.38
+                                        blue:b * 0.38 alpha:1.0];
+            }
+            CGColorSpaceRelease(space);
+        }
+    }
+    self.coverTint = tint;
+    [UIView animateWithDuration:0.45 animations:^{
+        self.backgroundView.backgroundColor = tint ?:
+            YTKACEInterfaceBackgroundColor(self.traitCollection);
+        self.lyricsPanel.backgroundColor = tint != nil
+            ? [tint colorWithAlphaComponent:0.55]
+            : YTKACEInterfaceSurfaceColor(self.traitCollection);
+    }];
+    BOOL tinted = tint != nil;
+    self.titleLabel.textColor = tinted ? UIColor.whiteColor : UIColor.labelColor;
+    self.channelLabel.textColor = tinted
+        ? [UIColor colorWithWhite:1.0 alpha:0.72] : UIColor.secondaryLabelColor;
+    self.positionLabel.textColor = tinted
+        ? [UIColor colorWithWhite:1.0 alpha:0.72] : UIColor.secondaryLabelColor;
+    self.elapsedLabel.textColor = self.positionLabel.textColor;
+    self.durationLabel.textColor = self.positionLabel.textColor;
+}
+
 - (void)refresh {
     NSURL *URL = self.session.currentURL;
     self.titleLabel.text = URL == nil ? @"Audio" : YTKACEMusicTitleForURL(URL);
@@ -1008,6 +1106,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         UIImage *artwork = URL == nil ? nil : YTKACEMediaArtworkImage(URL);
         self.artworkView.image = artwork ?: [UIImage systemImageNamed:@"music.note"];
         self.miniArtwork.image = self.artworkView.image;
+        [self updateCoverTintWithArtwork:artwork];
     }
     self.artworkView.tintColor = UIColor.systemGrayColor;
     self.miniTitle.text = self.titleLabel.text;
@@ -1030,6 +1129,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:19.0]]
                        forState:UIControlStateNormal];
     self.repeatButton.tintColor = repeatMode != 0 ? UIColor.systemRedColor : UIColor.labelColor;
+    self.shuffleButton.tintColor = self.session.shuffleEnabled ? UIColor.systemRedColor : UIColor.labelColor;
     self.speedDetail.text = [NSString stringWithFormat:@"· %.2gx",
         self.session.playbackRate];
     if (self.session.pauseAtEnd) {
@@ -1267,6 +1367,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         [queue exchangeObjectAtIndex:(NSUInteger)index
             withObjectAtIndex:(NSUInteger)arc4random_uniform((uint32_t)index + 1)];
     }
+    self.session.shuffleEnabled = YES;
     [self.session updatePlaylist:queue];
     [self refresh];
 }
@@ -1797,7 +1898,7 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
     if (tableView != self.lyricsTable) return UITableViewAutomaticDimension;
     // Fixed height per line, measured with the bold font so highlighting
     // can never change layout.
-    NSString *text = self.lyricLines[(NSUInteger)indexPath.row][@"text"];
+    NSString *text = [self displayLyricText:self.lyricLines[(NSUInteger)indexPath.row][@"text"]];
     CGFloat width = MAX(tableView.bounds.size.width - 40.0, 100.0);
     CGRect rect = [text boundingRectWithSize:CGSizeMake(width, CGFLOAT_MAX)
         options:NSStringDrawingUsesLineFragmentOrigin
@@ -1817,8 +1918,8 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
         cell.backgroundColor = UIColor.clearColor;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         cell.textLabel.text = nil;
-        [self lyricLabelInCell:cell].text =
-            self.lyricLines[(NSUInteger)indexPath.row][@"text"];
+        [self lyricLabelInCell:cell].text = [self displayLyricText:
+            self.lyricLines[(NSUInteger)indexPath.row][@"text"]];
         cell.clipsToBounds = YES;
         cell.contentView.clipsToBounds = YES;
         [self styleLyricCell:cell current:current];

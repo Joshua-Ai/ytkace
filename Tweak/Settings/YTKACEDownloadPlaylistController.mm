@@ -293,6 +293,7 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
 @property(nonatomic, strong) UIButton *moreButton;
 @property(nonatomic, strong) UITableView *tableView;
 @property(nonatomic, strong) UIView *emptyView;
+@property(nonatomic, assign) BOOL didAutoCheck;
 @end
 
 @implementation YTKACEDownloadPlaylistController
@@ -427,6 +428,16 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
         name:@"YTKACEDownloadLibraryChanged" object:nil];
     [self applyTheme];
     [self reload];
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    if (!self.didAutoCheck) {
+        self.didAutoCheck = YES;
+        // Auto playlist: quietly look for new songs in the linked
+        // YouTube playlist; only prompts when there are some.
+        YTKACECheckPlaylistForNewSongs(self.playlist, self, self.moreButton, NO);
+    }
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
@@ -594,6 +605,50 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
             YTKACEOpenYouTubeLink([NSURL URLWithString:link], weakSelf.view);
         }}];
     }
+    BOOL linked = playlist.sourcePlaylistID.length != 0 ||
+        (youtubeID.length != 0 && ![youtubeID hasPrefix:@"list:"]);
+    if (linked) {
+        [actions addObject:@{@"title": YTKACELocalized(@"Check for new songs"),
+                             @"icon": YTKACEPlaylistSymbol(@"arrow.triangle.2.circlepath", 17.0),
+                             @"handler": ^{
+            YTKACEDownloadPlaylistController *strongSelf = weakSelf;
+            if (strongSelf != nil) {
+                YTKACECheckPlaylistForNewSongs(playlist, strongSelf,
+                                               strongSelf.moreButton, YES);
+            }
+        }}];
+    }
+    [actions addObject:@{@"title": YTKACELocalized(linked
+                             ? @"Change linked YouTube playlist"
+                             : @"Link YouTube playlist"),
+                         @"subtitle": YTKACELocalized(@"Paste the playlist link once; new songs are offered automatically"),
+                         @"icon": YTKACEPlaylistSymbol(@"link", 17.0),
+                         @"handler": ^{
+        YTKACEDownloadPlaylistController *strongSelf = weakSelf;
+        if (strongSelf == nil) return;
+        NSString *current = playlist.sourcePlaylistID.length != 0
+            ? [NSString stringWithFormat:
+                @"https://www.youtube.com/playlist?list=%@",
+                playlist.sourcePlaylistID] : @"";
+        YTKACEPromptForText(strongSelf,
+            YTKACELocalized(@"Link YouTube playlist"), current,
+            YTKACELocalized(@"Link"), ^(NSString *text) {
+            NSString *playlistID = YTKACEPlaylistIDFromLink(text);
+            if (playlistID.length == 0) {
+                YTKACEShowNotice(YTKACELocalized(
+                    @"That doesn't look like a playlist link"));
+                return;
+            }
+            BOOL audioOnly = playlist.sourceAudioOnly;
+            for (NSString *key in playlist.items) {
+                if ([key hasSuffix:@"#audio"]) { audioOnly = YES; break; }
+            }
+            [store setSourcePlaylistID:playlistID audioOnly:audioOnly
+                           forPlaylist:playlist];
+            YTKACECheckPlaylistForNewSongs(playlist, strongSelf,
+                                           strongSelf.moreButton, YES);
+        });
+    }}];
     [actions addObject:@{@"title": YTKACELocalized(@"Delete playlist"),
                          @"subtitle": YTKACELocalized(@"Downloads are kept"),
                          @"icon": YTKACEPlaylistSymbol(@"trash", 17.0),
@@ -649,6 +704,16 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
               YTKACEDownloadPlaylistController *strongSelf = weakSelf;
               if (strongSelf.playHandler != nil && (NSUInteger)row < strongSelf.URLs.count) {
                   strongSelf.playHandler(strongSelf.URLs, row, playlist.title);
+              }
+          }},
+        @{@"title": YTKACELocalized(@"Edit song info"),
+          @"icon": YTKACEPlaylistSymbol(@"pencil", 17.0),
+          @"handler": ^{
+              YTKACEDownloadPlaylistController *strongSelf = weakSelf;
+              if (strongSelf != nil) {
+                  YTKACEPresentMusicMetadataEditor(strongSelf, URL, ^{
+                      [strongSelf reload];
+                  });
               }
           }},
         @{@"title": YTKACELocalized(@"Remove from playlist"),

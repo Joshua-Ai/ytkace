@@ -9,6 +9,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, copy) NSString *identifier;
 @property(nonatomic, copy) NSString *title;
 @property(nonatomic, copy, nullable) NSString *youtubeID;
+// Source YouTube playlist link/ID for update checks (local playlists too).
+@property(nonatomic, copy, nullable) NSString *sourcePlaylistID;
+@property(nonatomic, assign) BOOL sourceAudioOnly;
 @property(nonatomic, assign) BOOL downloaded;
 @property(nonatomic, strong) NSDate *created;
 @property(nonatomic, strong) NSMutableArray<NSString *> *items;
@@ -34,6 +37,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSString *)keyForVideoID:(NSString *)videoID audioOnly:(BOOL)audioOnly;
 - (nullable NSURL *)URLForKey:(NSString *)key library:(NSDictionary<NSString *, NSURL *> *)library;
 - (void)renamePlaylist:(YTKACEDownloadPlaylist *)playlist title:(NSString *)title;
+- (void)setSourcePlaylistID:(nullable NSString *)playlistID audioOnly:(BOOL)audioOnly forPlaylist:(YTKACEDownloadPlaylist *)playlist;
 - (void)deletePlaylist:(YTKACEDownloadPlaylist *)playlist;
 - (void)addKeys:(NSArray<NSString *> *)keys toPlaylist:(YTKACEDownloadPlaylist *)playlist;
 - (void)removeKey:(NSString *)key fromPlaylist:(YTKACEDownloadPlaylist *)playlist;
