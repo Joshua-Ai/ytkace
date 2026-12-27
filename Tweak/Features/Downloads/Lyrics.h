@@ -20,4 +20,10 @@ NSArray<NSDictionary *> *YTKACEParseLyrics(NSDictionary *lyrics);
 // the line has no Malayalam script.
 NSString *_Nullable YTKACERomanisedMalayalam(NSString *_Nullable text);
 
+// Any supported script -> Latin letters: Malayalam (custom spelling above),
+// plus Devanagari (Hindi), Gurmukhi (Punjabi), Tamil, Telugu, Kannada,
+// Bengali, Gujarati, Odia and Arabic/Urdu via on-device transliteration.
+// Nil when the line has none of those scripts.
+NSString *_Nullable YTKACERomanisedLyrics(NSString *_Nullable text);
+
 NS_ASSUME_NONNULL_END

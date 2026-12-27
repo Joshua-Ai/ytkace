@@ -437,3 +437,46 @@ NSString *YTKACERomanisedMalayalam(NSString *text) {
     }
     return result.length != 0 ? result : nil;
 }
+
+NSString *YTKACERomanisedLyrics(NSString *text) {
+    if (text.length == 0) return nil;
+    // Malayalam keeps the familiar custom spelling (Ethu kaari raavilum).
+    NSString *malayalam = YTKACERomanisedMalayalam(text);
+    if (malayalam != nil) return malayalam;
+    // Other scripts in Joshua's library: Devanagari (Hindi), Bengali,
+    // Gurmukhi (Punjabi), Gujarati, Odia, Tamil, Telugu, Kannada, and
+    // Arabic (Urdu). Transliteration is on-device; no network, no key.
+    BOOL found = NO;
+    for (NSUInteger i = 0; i < text.length; i++) {
+        unichar c = [text characterAtIndex:i];
+        if ((c >= 0x0900 && c <= 0x097F) || // Devanagari
+            (c >= 0x0980 && c <= 0x09FF) || // Bengali
+            (c >= 0x0A00 && c <= 0x0A7F) || // Gurmukhi
+            (c >= 0x0A80 && c <= 0x0AFF) || // Gujarati
+            (c >= 0x0B00 && c <= 0x0B7F) || // Odia
+            (c >= 0x0B80 && c <= 0x0BFF) || // Tamil
+            (c >= 0x0C00 && c <= 0x0C7F) || // Telugu
+            (c >= 0x0C80 && c <= 0x0CFF) || // Kannada
+            (c >= 0x0600 && c <= 0x06FF) || // Arabic / Urdu
+            (c >= 0x0750 && c <= 0x077F) ||
+            (c >= 0xFB50 && c <= 0xFDFF) ||
+            (c >= 0xFE70 && c <= 0xFEFF)) {
+            found = YES;
+            break;
+        }
+    }
+    if (!found) return nil;
+    NSString *latin = [text stringByApplyingTransform:NSStringTransformToLatin
+                                               reverse:NO];
+    if (latin.length == 0) return nil;
+    // Plain English letters are easier to sing along to than diacritics
+    // (aa not ā, sh not ṣ), so strip the marks transliteration adds.
+    NSString *plain = [latin stringByApplyingTransform:NSStringTransformStripDiacritics
+                                                reverse:NO];
+    NSString *result = [(plain.length != 0 ? plain : latin)
+        stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    if (result.length == 0 || [result isEqualToString:text]) return nil;
+    result = [[[result substringToIndex:1] uppercaseString]
+        stringByAppendingString:[result substringFromIndex:1]];
+    return result;
+}

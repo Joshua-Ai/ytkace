@@ -656,7 +656,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 
 - (NSString *)displayLyricText:(NSString *)text {
     if (!self.romanEnabled) return text;
-    NSString *roman = YTKACERomanisedMalayalam(text);
+    NSString *roman = YTKACERomanisedLyrics(text);
     return roman.length != 0
         ? [NSString stringWithFormat:@"%@\n%@", text, roman] : text;
 }
