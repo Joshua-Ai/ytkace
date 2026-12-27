@@ -838,6 +838,9 @@ referenceSizeForHeaderInSection:(NSInteger)section {
     [self applyTheme];
     [self reloadFiles];
     [self updateMiniPlayer];
+    // Fix covers/metadata of songs downloaded before the music version,
+    // in the background; the list refreshes in batches as they land.
+    YTKACEBackfillOldMusicCovers();
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
@@ -945,9 +948,14 @@ referenceSizeForHeaderInSection:(NSInteger)section {
 - (void)downloadLibraryChanged:(NSNotification *)notification {
     (void)notification;
     if (!NSThread.isMainThread) {
-        dispatch_async(dispatch_get_main_queue(), ^{ [self reloadFiles]; });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self.metadataCache removeAllObjects];
+            [self reloadFiles];
+        });
         return;
     }
+    // Covers may have been replaced on disk (old-song backfill).
+    [self.metadataCache removeAllObjects];
     [self reloadFiles];
 }
 
