@@ -1,11 +1,20 @@
 #import "MusicMetadata.h"
 #import "DownloadLog.h"
+#import "DownloadPlaylists.h"
 #import "DownloadSponsor.h"
+#import "MediaArtwork.h"
 
 #import <UIKit/UIKit.h>
 #import <sys/xattr.h>
 
 static const char *YTKACEMusicAttribute = "com.ytkace.music";
+
+static NSObject *MusicMetadataBackfillLock(void) {
+    static NSObject *lock;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ lock = [NSObject new]; });
+    return lock;
+}
 
 static NSString *YTKACECleaned(NSString *value) {
     NSString *result = value ?: @"";
@@ -79,7 +88,7 @@ NSDictionary<NSString *, NSString *> *YTKACEStoredMusicMetadata(NSURL *fileURL) 
     id record = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
     if (![record isKindOfClass:NSDictionary.class]) return nil;
     NSMutableDictionary *metadata = [NSMutableDictionary dictionary];
-    for (NSString *key in @[@"title", @"artist", @"album"]) {
+    for (NSString *key in @[@"title", @"artist", @"album", @"cover"]) {
         id value = record[key];
         if ([value isKindOfClass:NSString.class] && [value length] != 0) {
             metadata[key] = value;
@@ -300,4 +309,161 @@ void YTKACEFetchMusicArtwork(NSString *videoID, NSString *title,
             }
         });
     }] resume];
+}
+
+
+// MARK: - Backfill for downloads made before the music version
+
+static BOOL YTKACEBackfillRunning = NO;
+
+static BOOL YTKACEIsGoodSquareCover(NSData *data) {
+    UIImage *image = data.length != 0 ? [UIImage imageWithData:data] : nil;
+    if (image == nil) return NO;
+    CGFloat w = image.size.width * image.scale;
+    CGFloat h = image.size.height * image.scale;
+    return w >= 300.0 && h >= 300.0 && fabs(w / h - 1.0) <= 0.05;
+}
+
+static void YTKACEBackfillOne(NSURL *fileURL, BOOL *didNetwork) {
+    NSDictionary<NSString *, NSString *> *stored =
+        YTKACEStoredMusicMetadata(fileURL);
+    NSString *coverMark = stored[@"cover"];
+    // Already backfilled (or a new download stamped by a previous scan).
+    if (coverMark.length != 0 && ![coverMark hasPrefix:@"none:"]) return;
+    if ([coverMark hasPrefix:@"none:"]) {
+        NSTimeInterval tried = [coverMark substringFromIndex:5].doubleValue;
+        // Nothing found last time; retry at most weekly, not every open.
+        if (NSDate.date.timeIntervalSince1970 - tried < 7.0 * 24.0 * 3600.0) {
+            return;
+        }
+    }
+
+    // Clean title/artist from the filename + stored channel ("- Topic"
+    // removed). Existing stored values win; only gaps are filled.
+    NSDictionary *parsed = YTKACECleanMusicMetadata(
+        fileURL.lastPathComponent.stringByDeletingPathExtension,
+        YTKACEStoredChannelName(fileURL));
+    NSMutableDictionary *metadata = [NSMutableDictionary dictionary];
+    for (NSString *key in @[@"title", @"artist", @"album"]) {
+        NSString *value = stored[key] ?: parsed[key];
+        if (value.length != 0) metadata[key] = value;
+    }
+    NSString *artist = metadata[@"artist"];
+    if ([artist.lowercaseString hasSuffix:@"- topic"]) {
+        metadata[@"artist"] = [[artist substringToIndex:artist.length - 7]
+            stringByTrimmingCharactersInSet:
+                NSCharacterSet.whitespaceCharacterSet];
+    }
+
+    NSData *existing = YTKACEMediaArtworkData(fileURL);
+    if (YTKACEIsGoodSquareCover(existing)) {
+        // Never overwrite a good square cover; just stamp metadata so
+        // future scans skip this file without touching the network.
+        metadata[@"cover"] = @"existing";
+        YTKACEStoreMusicMetadata(fileURL, metadata);
+        YTKACEInvalidateMediaInfo(fileURL);
+        return;
+    }
+
+    // Square YT Music cover by stored video ID, iTunes fallback inside.
+    __block NSData *artwork = nil;
+    __block NSDictionary *extra = nil;
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    *didNetwork = YES;
+    YTKACEFetchMusicArtwork(YTKACEStoredVideoID(fileURL),
+                            metadata[@"title"] ?:
+                                fileURL.lastPathComponent
+                                    .stringByDeletingPathExtension,
+                            metadata[@"artist"],
+        ^(NSData *fetched, NSDictionary *fetchedExtra) {
+            artwork = fetched;
+            extra = fetchedExtra;
+            dispatch_semaphore_signal(done);
+        });
+    dispatch_semaphore_wait(done,
+        dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC));
+
+    NSString *source = @"backfill";
+    if (artwork.length == 0) {
+        // Last resort: square-crop whatever wide art the file already
+        // has, or the video thumbnail, so it at least shows square.
+        artwork = YTKACESquareArtworkData(existing);
+        source = @"crop";
+    }
+    if (artwork.length == 0) {
+        NSString *videoID = YTKACEStoredVideoID(fileURL);
+        if (videoID.length != 0) {
+            NSURL *thumbURL = [NSURL URLWithString:[NSString
+                stringWithFormat:
+                    @"https://i.ytimg.com/vi/%@/hqdefault.jpg", videoID]];
+            NSData *thumb = thumbURL == nil ? nil
+                : [NSData dataWithContentsOfURL:thumbURL];
+            artwork = YTKACESquareArtworkData(thumb);
+            source = @"crop";
+        }
+    }
+    if (extra[@"album"] != nil && metadata[@"album"] == nil) {
+        metadata[@"album"] = extra[@"album"];
+    }
+    if (artwork.length != 0) {
+        // Sidecar JPEG: the library, playlist rows, player and lock
+        // screen all read it first (MediaArtwork), and writing it never
+        // rewrites the audio file itself, so a playing song is safe.
+        NSURL *sidecar = [fileURL.URLByDeletingPathExtension
+            URLByAppendingPathExtension:@"jpg"];
+        if ([artwork writeToURL:sidecar atomically:YES]) {
+            metadata[@"cover"] = source;
+        }
+    }
+    if (metadata[@"cover"] == nil) {
+        metadata[@"cover"] = [NSString stringWithFormat:@"none:%lld",
+            (long long)NSDate.date.timeIntervalSince1970];
+    }
+    YTKACEStoreMusicMetadata(fileURL, metadata);
+    YTKACEInvalidateMediaInfo(fileURL);
+    YTKACEDownloadLog(@"music", @"backfill %@ cover=%@",
+                      fileURL.lastPathComponent, metadata[@"cover"]);
+}
+
+void YTKACEBackfillOldMusicCovers(void) {
+    @synchronized (MusicMetadataBackfillLock()) {
+        if (YTKACEBackfillRunning) return;
+        YTKACEBackfillRunning = YES;
+    }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSArray<NSURL *> *files = YTKACEDownloadedMediaFiles(@[@"Audio"]);
+        NSUInteger changed = 0;
+        for (NSURL *fileURL in files) {
+            @autoreleasepool {
+                BOOL didNetwork = NO;
+                YTKACEBackfillOne(fileURL, &didNetwork);
+                if (didNetwork) {
+                    changed++;
+                    // Throttle: one song at a time with a breather, and
+                    // refresh the visible list in batches, not per song.
+                    if (changed % 8 == 0) {
+                        dispatch_async(dispatch_get_main_queue(), ^{
+                            [NSNotificationCenter.defaultCenter
+                                postNotificationName:
+                                    @"YTKACEDownloadLibraryChanged"
+                                              object:nil];
+                        });
+                    }
+                    [NSThread sleepForTimeInterval:0.35];
+                }
+            }
+        }
+        @synchronized (MusicMetadataBackfillLock()) {
+            YTKACEBackfillRunning = NO;
+        }
+        if (changed != 0) {
+            YTKACEDownloadLog(@"music", @"backfill done checked=%lu",
+                              (unsigned long)changed);
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [NSNotificationCenter.defaultCenter
+                    postNotificationName:@"YTKACEDownloadLibraryChanged"
+                                  object:nil];
+            });
+        }
+    });
 }
