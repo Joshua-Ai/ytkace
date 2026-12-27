@@ -433,6 +433,12 @@ static NSString *YTKACEMediaResolution(CGSize size) {
     return [NSString stringWithFormat:@"%@p", closest];
 }
 
+void YTKACEInvalidateMediaInfo(NSURL *URL) {
+    if (URL != nil) {
+        [YTKACEMediaInfoCache() removeObjectForKey:YTKACEMediaInfoKey(URL)];
+    }
+}
+
 NSDictionary *YTKACECachedMediaInfo(NSURL *URL) {
     return URL == nil ? nil : [YTKACEMediaInfoCache() objectForKey:YTKACEMediaInfoKey(URL)];
 }
