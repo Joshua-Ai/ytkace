@@ -198,6 +198,15 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 @property(nonatomic, strong) UIButton *shuffleButton;
 @property(nonatomic, assign) CGFloat morphProgressValue;
 @property(nonatomic, assign) BOOL didExpand;
+@property(nonatomic, strong) UILabel *morphTitle;
+@property(nonatomic, strong) UILabel *morphChannel;
+@property(nonatomic, assign) CGRect morphCachedTarget;
+@property(nonatomic, assign) CGRect morphCachedColumn;
+@property(nonatomic, assign) CGPoint morphCachedCoverFrom;
+@property(nonatomic, assign) CGPoint morphCachedTitleFrom;
+@property(nonatomic, assign) CGPoint morphCachedChannelFrom;
+@property(nonatomic, strong) NSArray<NSValue *> *morphCachedControlFrom;
+@property(nonatomic, assign) BOOL morphGeometryCached;
 @end
 
 @implementation YTKACEAudioPlayerController
@@ -349,8 +358,8 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     self.morphCard = [UIView new];
     self.morphCard.layer.cornerRadius = 16.0;
     self.morphCard.layer.shadowColor = UIColor.blackColor.CGColor;
-    self.morphCard.layer.shadowOpacity = 0.35;
-    self.morphCard.layer.shadowRadius = 12.0;
+    self.morphCard.layer.shadowOpacity = 0.18;
+    self.morphCard.layer.shadowRadius = 8.0;
     self.morphCard.layer.shadowOffset = CGSizeMake(0.0, 4.0);
     self.morphCard.alpha = 0.0;
     self.morphCard.userInteractionEnabled = NO;
@@ -359,6 +368,29 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     self.morphProgress.backgroundColor = UIColor.systemRedColor;
     self.morphProgress.layer.cornerRadius = 1.0;
     [self.morphCard addSubview:self.morphProgress];
+    // Left-anchored snapshot labels for the morph. The real title/artist
+    // are centre-aligned; shrinking those and handing off to the mini
+    // bar's left-aligned labels made the song name flash centred, then
+    // snap left. Snapshots are left-aligned from the start and their
+    // left edge interpolates continuously into the mini-bar position.
+    self.morphTitle = [UILabel new];
+    self.morphTitle.font = [UIFont systemFontOfSize:20.0 weight:UIFontWeightBold];
+    self.morphTitle.textColor = UIColor.whiteColor;
+    self.morphTitle.textAlignment = NSTextAlignmentLeft;
+    self.morphTitle.lineBreakMode = NSLineBreakByTruncatingTail;
+    self.morphTitle.numberOfLines = 1;
+    self.morphTitle.alpha = 0.0;
+    self.morphTitle.userInteractionEnabled = NO;
+    [self.view addSubview:self.morphTitle];
+    self.morphChannel = [UILabel new];
+    self.morphChannel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightRegular];
+    self.morphChannel.textColor = [UIColor colorWithWhite:0.75 alpha:1.0];
+    self.morphChannel.textAlignment = NSTextAlignmentLeft;
+    self.morphChannel.lineBreakMode = NSLineBreakByTruncatingTail;
+    self.morphChannel.numberOfLines = 1;
+    self.morphChannel.alpha = 0.0;
+    self.morphChannel.userInteractionEnabled = NO;
+    [self.view addSubview:self.morphChannel];
     UIButton *minimize = [self symbolButton:@"chevron.down" size:17.0
         action:@selector(minimize)];
     UIButton *more = [self symbolButton:@"ellipsis" size:21.0
@@ -549,11 +581,25 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     [self.lyricsPanel addSubview:self.lyricsStatus];
 
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
+    // Centre the WHOLE lyrics block in the player: a square panel (same
+    // footprint as the cover) centred horizontally on the screen and
+    // vertically in the region between the top bar and the slider,
+    // instead of a tall panel pinned to the top of that region.
+    UILayoutGuide *lyricsRegion = [UILayoutGuide new];
+    [self.view addLayoutGuide:lyricsRegion];
+    NSLayoutConstraint *panelWidth = [self.lyricsPanel.widthAnchor
+        constraintEqualToAnchor:safe.widthAnchor constant:-48.0];
+    panelWidth.priority = UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
-        [self.lyricsPanel.topAnchor constraintEqualToAnchor:self.topBar.bottomAnchor constant:12.0],
-        [self.lyricsPanel.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:24.0],
-        [self.lyricsPanel.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-24.0],
-        [self.lyricsPanel.bottomAnchor constraintEqualToAnchor:self.slider.topAnchor constant:-10.0],
+        [lyricsRegion.topAnchor constraintEqualToAnchor:self.topBar.bottomAnchor],
+        [lyricsRegion.bottomAnchor constraintEqualToAnchor:self.slider.topAnchor],
+        [lyricsRegion.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
+        [lyricsRegion.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
+        [self.lyricsPanel.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [self.lyricsPanel.centerYAnchor constraintEqualToAnchor:lyricsRegion.centerYAnchor],
+        panelWidth,
+        [self.lyricsPanel.widthAnchor constraintLessThanOrEqualToAnchor:lyricsRegion.heightAnchor constant:-24.0],
+        [self.lyricsPanel.heightAnchor constraintEqualToAnchor:self.lyricsPanel.widthAnchor],
         [self.lyricsTable.topAnchor constraintEqualToAnchor:self.lyricsPanel.topAnchor],
         [self.lyricsTable.leadingAnchor constraintEqualToAnchor:self.lyricsPanel.leadingAnchor],
         [self.lyricsTable.trailingAnchor constraintEqualToAnchor:self.lyricsPanel.trailingAnchor],
@@ -644,12 +690,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         else break;
     }
     if (index == self.currentLyricIndex) {
-        if (index >= 0 && !self.lyricsTable.dragging &&
-            !self.lyricsTable.decelerating) {
-            [self.lyricsTable scrollToRowAtIndexPath:
-                [NSIndexPath indexPathForRow:index inSection:0]
-                atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
-        }
+        [self centreLyricRow:index animated:NO];
         return;
     }
     NSInteger previous = self.currentLyricIndex;
@@ -667,11 +708,30 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         UITableViewCell *cell = [self.lyricsTable cellForRowAtIndexPath:path];
         if (cell != nil) [self styleLyricCell:cell current:path.row == index];
     }
-    if (index >= 0 && !self.lyricsTable.dragging &&
-        !self.lyricsTable.decelerating) {
-        [self.lyricsTable scrollToRowAtIndexPath:
-            [NSIndexPath indexPathForRow:index inSection:0]
-            atScrollPosition:UITableViewScrollPositionMiddle animated:YES];
+    [self centreLyricRow:index animated:YES];
+}
+
+// Put the row's exact centre on the panel's exact centre. Computed from
+// the row rect directly (not scrollToRow middle, whose result shifts
+// with content insets / estimated heights), and only moved when it is
+// actually off-centre, so the 0.5s timer cannot jitter the scroll.
+- (void)centreLyricRow:(NSInteger)index animated:(BOOL)animated {
+    if (index < 0 || self.lyricsTable.dragging ||
+        self.lyricsTable.decelerating) return;
+    NSIndexPath *path = [NSIndexPath indexPathForRow:index inSection:0];
+    CGRect row = [self.lyricsTable rectForRowAtIndexPath:path];
+    if (CGRectIsEmpty(row)) return;
+    CGFloat target = CGRectGetMidY(row) -
+        CGRectGetHeight(self.lyricsTable.bounds) * 0.5;
+    CGFloat minOffset = -self.lyricsTable.contentInset.top;
+    CGFloat maxOffset = MAX(minOffset,
+        self.lyricsTable.contentSize.height +
+        self.lyricsTable.contentInset.bottom -
+        CGRectGetHeight(self.lyricsTable.bounds));
+    target = MIN(MAX(target, minOffset), maxOffset);
+    if (fabs(self.lyricsTable.contentOffset.y - target) > 1.0) {
+        [self.lyricsTable setContentOffset:CGPointMake(0.0, target)
+                                  animated:animated];
     }
 }
 
@@ -1055,9 +1115,10 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     [super viewDidLayoutSubviews];
     // Half-panel insets so the current lyric line can sit exactly in
     // the vertical centre, including the first and last lines.
+    if (self.morphProgressValue <= 0.0) self.morphGeometryCached = NO;
     CGFloat lyricsHeight = CGRectGetHeight(self.lyricsTable.bounds);
     if (lyricsHeight > 0.0) {
-        CGFloat inset = MAX(60.0, lyricsHeight * 0.5 - 28.0);
+        CGFloat inset = MAX(40.0, lyricsHeight * 0.5 - 28.0);
         if (fabs(self.lyricsTable.contentInset.top - inset) > 1.0) {
             self.lyricsTable.contentInset =
                 UIEdgeInsetsMake(inset, 0.0, inset, 0.0);
@@ -1351,12 +1412,77 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
 // progress 0 = full player, 1 = collapsed into the mini bar.
 // Cover/title/artist/prev/play/next shrink into the mini-bar frame
 // while the background fades, revealing the real UI underneath.
+- (void)cacheMorphGeometry {
+    // Snapshot every frame/centre once, before the drag. applyMorphProgress
+    // then only writes transforms/alphas: no layout passes, no
+    // convertPoint, no frame churn during the gesture (60fps tracking).
+    [self.view layoutIfNeeded];
+    self.morphCachedTarget = [self miniBarTargetFrame];
+    CGFloat columnTop = self.artworkView.center.y -
+        CGRectGetHeight(self.artworkView.bounds) * 0.5;
+    CGFloat columnBottom = self.controlsView.center.y +
+        CGRectGetHeight(self.controlsView.bounds) * 0.5;
+    self.morphCachedColumn = CGRectMake(
+        self.view.bounds.size.width * 0.5 -
+            CGRectGetWidth(self.titleLabel.bounds) * 0.5,
+        columnTop,
+        CGRectGetWidth(self.titleLabel.bounds),
+        columnBottom - columnTop);
+    self.morphCachedCoverFrom = self.lyricsVisible
+        ? self.lyricsPanel.center : self.artworkView.center;
+    self.morphCachedTitleFrom = self.titleLabel.center;
+    self.morphCachedChannelFrom = self.channelLabel.center;
+    NSMutableArray<NSValue *> *from = [NSMutableArray array];
+    for (UIButton *button in @[self.previousButton, self.playButton,
+                               self.nextButton]) {
+        [from addObject:[NSValue valueWithCGPoint:
+            [button.superview convertPoint:button.center toView:self.view]]];
+    }
+    self.morphCachedControlFrom = from;
+    // Snapshot label bounds sized to the actual text (left-anchored).
+    CGFloat columnWidth = CGRectGetWidth(self.titleLabel.bounds);
+    CGSize titleSize = [self.titleLabel.text ?: @""
+        sizeWithAttributes:@{NSFontAttributeName: self.morphTitle.font}];
+    CGSize channelSize = [self.channelLabel.text ?: @""
+        sizeWithAttributes:@{NSFontAttributeName: self.morphChannel.font}];
+    self.morphTitle.text = self.titleLabel.text;
+    self.morphChannel.text = self.channelLabel.text;
+    self.morphTitle.bounds = CGRectMake(0.0, 0.0,
+        MIN(MAX(titleSize.width, 1.0), columnWidth), 24.0);
+    self.morphTitle.center = self.morphCachedTitleFrom;
+    self.morphChannel.bounds = CGRectMake(0.0, 0.0,
+        MIN(MAX(channelSize.width, 1.0), columnWidth), 19.0);
+    self.morphChannel.center = self.morphCachedChannelFrom;
+    // Morph card laid out once at mini-bar size; scaled by transform.
+    self.morphCard.bounds = CGRectMake(0.0, 0.0,
+        CGRectGetWidth(self.morphCachedTarget),
+        CGRectGetHeight(self.morphCachedTarget));
+    self.morphCard.center = CGPointMake(
+        CGRectGetMidX(self.morphCachedColumn),
+        CGRectGetMidY(self.morphCachedColumn));
+    CGFloat ratio = self.slider.maximumValue > 0.0
+        ? self.slider.value / self.slider.maximumValue : 0.0;
+    self.morphProgress.frame = CGRectMake(8.0,
+        CGRectGetHeight(self.morphCachedTarget) - 3.0,
+        MAX(0.0, (CGRectGetWidth(self.morphCachedTarget) - 16.0) * ratio),
+        2.0);
+    self.morphGeometryCached = YES;
+}
+
+// progress 0 = full player, 1 = collapsed into the mini bar.
+// Linear in progress: the gesture and the spring already provide the
+// easing, smoothstep here double-eased and made tracking feel laggy.
 - (void)applyMorphProgress:(CGFloat)progress {
     CGFloat p = MIN(MAX(progress, 0.0), 1.0);
+    if (p > 0.0 && !self.morphGeometryCached) [self cacheMorphGeometry];
     self.morphProgressValue = p;
-    CGFloat e = p * p * (3.0 - 2.0 * p); // smoothstep
-    CGRect target = [self miniBarTargetFrame];
+    CGFloat e = p;
+    CGRect target = self.morphGeometryCached
+        ? self.morphCachedTarget : [self miniBarTargetFrame];
     CGFloat fade = MAX(0.0, 1.0 - e * 1.7);
+    // Crossfade real (centre-aligned) labels to left-anchored snapshots
+    // in the first few percent, while they still overlap exactly.
+    CGFloat snapshotAlpha = MIN(MAX(e / 0.08, 0.0), 1.0);
 
     self.backgroundView.alpha = 1.0 - e;
     self.topBar.alpha = fade;
@@ -1371,76 +1497,98 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
     if (self.lyricsVisible) {
         self.lyricsPanel.alpha = fade;
         self.artworkView.alpha = e;
-        self.titleLabel.alpha = e;
-        self.channelLabel.alpha = e;
+        self.titleLabel.alpha = 0.0;
+        self.channelLabel.alpha = 0.0;
+        self.morphTitle.alpha = e;
+        self.morphChannel.alpha = e;
     } else {
         self.artworkView.alpha = 1.0;
-        self.titleLabel.alpha = 1.0;
-        self.channelLabel.alpha = 1.0;
+        self.titleLabel.alpha = 1.0 - snapshotAlpha;
+        self.channelLabel.alpha = 1.0 - snapshotAlpha;
+        self.morphTitle.alpha = snapshotAlpha;
+        self.morphChannel.alpha = snapshotAlpha;
     }
 
-    // Morph card: content column -> mini bar.
-    // Use centre+bounds: frame is undefined once transforms apply.
-    CGFloat columnTop = self.artworkView.center.y -
-        CGRectGetHeight(self.artworkView.bounds) * 0.5;
-    CGFloat columnBottom = self.controlsView.center.y +
-        CGRectGetHeight(self.controlsView.bounds) * 0.5;
-    CGRect column = CGRectMake(
-        self.titleLabel.center.x -
-            CGRectGetWidth(self.titleLabel.bounds) * 0.5,
-        columnTop,
-        CGRectGetWidth(self.titleLabel.bounds),
-        columnBottom - columnTop);
-    self.morphCard.frame = CGRectMake(
-        YTKACELerp(CGRectGetMinX(column), CGRectGetMinX(target), e),
-        YTKACELerp(CGRectGetMinY(column), CGRectGetMinY(target), e),
-        YTKACELerp(CGRectGetWidth(column), CGRectGetWidth(target), e),
-        YTKACELerp(CGRectGetHeight(column), CGRectGetHeight(target), e));
+    if (!self.morphGeometryCached) {
+        self.morphTitle.alpha = 0.0;
+        self.morphChannel.alpha = 0.0;
+        if (p <= 0.0) {
+            self.view.transform = CGAffineTransformIdentity;
+            self.queuePanel.transform = CGAffineTransformIdentity;
+            self.artworkView.transform = CGAffineTransformIdentity;
+            self.titleLabel.transform = CGAffineTransformIdentity;
+            self.channelLabel.transform = CGAffineTransformIdentity;
+            self.morphCard.alpha = 0.0;
+            for (UIButton *button in @[self.previousButton,
+                                       self.playButton, self.nextButton]) {
+                button.transform = CGAffineTransformIdentity;
+            }
+            if (!self.lyricsVisible) {
+                self.titleLabel.alpha = 1.0;
+                self.channelLabel.alpha = 1.0;
+            }
+        }
+        return;
+    }
+
+    CGRect column = self.morphCachedColumn;
+    // Morph card: transform only (translate centre + non-uniform scale
+    // from content column to mini bar).
+    CGAffineTransform cardScale = CGAffineTransformMakeScale(
+        YTKACELerp(CGRectGetWidth(column) / MAX(CGRectGetWidth(target), 1.0),
+                   1.0, e),
+        YTKACELerp(CGRectGetHeight(column) / MAX(CGRectGetHeight(target), 1.0),
+                   1.0, e));
+    CGAffineTransform cardMove = CGAffineTransformMakeTranslation(
+        (CGRectGetMidX(target) - CGRectGetMidX(column)) * e,
+        (CGRectGetMidY(target) - CGRectGetMidY(column)) * e);
+    self.morphCard.transform = CGAffineTransformConcat(cardScale, cardMove);
     self.morphCard.alpha = MIN(1.0, e * 1.5);
-    self.morphCard.layer.cornerRadius = YTKACELerp(18.0, 12.0, e);
-    CGFloat ratio = self.slider.maximumValue > 0.0
-        ? self.slider.value / self.slider.maximumValue : 0.0;
-    CGFloat barWidth = CGRectGetWidth(self.morphCard.bounds) - 16.0;
-    self.morphProgress.frame = CGRectMake(8.0,
-        CGRectGetHeight(self.morphCard.bounds) - 3.0,
-        MAX(0.0, barWidth * ratio), 2.0);
     self.morphProgress.alpha = e;
 
     // Cover -> 44pt mini cover.
-    CGPoint coverFrom = self.lyricsVisible
-        ? self.lyricsPanel.center : self.artworkView.center;
     CGPoint coverTo = CGPointMake(CGRectGetMinX(target) + 29.0,
                                   CGRectGetMidY(target));
     CGFloat coverScale = 44.0 / MAX(CGRectGetWidth(self.artworkView.bounds), 1.0);
-    self.artworkView.transform =
-        YTKACEMorphTransform(coverFrom, coverTo, coverScale, e);
-    self.artworkView.layer.cornerRadius = YTKACELerp(9.0, 6.0, e);
+    self.artworkView.transform = YTKACEMorphTransform(
+        self.morphCachedCoverFrom, coverTo, coverScale, e);
 
-    // Title/artist -> mini labels.
+    // Title/artist snapshots: left edge travels continuously from the
+    // centred full-player position to the mini bar's left position.
+    // Final font sizes match the mini bar (14 semibold / 12) via scale
+    // 20->14 and 15->12, so the handoff has no size/alignment jump.
     CGFloat labelWidth = MAX(40.0, CGRectGetWidth(target) - 61.0 - 132.0);
+    CGFloat titleFinalWidth = MIN(CGRectGetWidth(self.morphTitle.bounds) * 0.7,
+                                  labelWidth);
     CGPoint titleTo = CGPointMake(
-        CGRectGetMinX(target) + 61.0 + labelWidth * 0.5,
+        CGRectGetMinX(target) + 61.0 + titleFinalWidth * 0.5,
         CGRectGetMinY(target) + 19.0);
-    self.titleLabel.transform = YTKACEMorphTransform(
-        self.titleLabel.center, titleTo, 0.62, e);
-    CGPoint channelTo = CGPointMake(titleTo.x, CGRectGetMinY(target) + 38.0);
-    self.channelLabel.transform = YTKACEMorphTransform(
-        self.channelLabel.center, channelTo, 0.8, e);
+    self.morphTitle.transform = YTKACEMorphTransform(
+        self.morphCachedTitleFrom, titleTo, 0.7, e);
+    CGFloat channelFinalWidth = MIN(
+        CGRectGetWidth(self.morphChannel.bounds) * 0.8, labelWidth);
+    CGPoint channelTo = CGPointMake(
+        CGRectGetMinX(target) + 61.0 + channelFinalWidth * 0.5,
+        CGRectGetMinY(target) + 38.5);
+    self.morphChannel.transform = YTKACEMorphTransform(
+        self.morphCachedChannelFrom, channelTo, 0.8, e);
+    // Real labels stay put under the crossfade (no transform), so
+    // cancelling the swipe restores them with no jump.
+    self.titleLabel.transform = CGAffineTransformIdentity;
+    self.channelLabel.transform = CGAffineTransformIdentity;
 
-    // Prev/play/next -> mini controls.
+    // Prev/play/next -> mini controls (cached start centres).
     struct { UIButton *button; CGFloat x; CGFloat scale; } controls[] = {
         {self.previousButton, CGRectGetMaxX(target) - 110.0, 1.0},
         {self.playButton, CGRectGetMaxX(target) - 66.0, 0.62},
         {self.nextButton, CGRectGetMaxX(target) - 22.0, 1.0},
     };
     for (NSUInteger i = 0; i < 3; i++) {
-        UIButton *button = controls[i].button;
-        CGPoint from = [button.superview convertPoint:button.center
-                                               toView:self.view];
+        CGPoint from = self.morphCachedControlFrom[i].CGPointValue;
         CGPoint to = CGPointMake(controls[i].x, CGRectGetMidY(target));
-        button.transform =
+        controls[i].button.transform =
             YTKACEMorphTransform(from, to, controls[i].scale, e);
-        button.alpha = 1.0;
+        controls[i].button.alpha = 1.0;
     }
     if (p <= 0.0) {
         self.view.transform = CGAffineTransformIdentity;
@@ -1555,14 +1703,38 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
     cell.detail.text = channel.length != 0 ? [NSString stringWithFormat:@"%@  ·  %@", channel, time] : time;
 }
 
+- (UILabel *)lyricLabelInCell:(UITableViewCell *)cell {
+    UILabel *label = [cell.contentView viewWithTag:7701];
+    if (label == nil) {
+        // Own label pinned symmetrically (20pt each side, centred
+        // vertically in the row) instead of the default textLabel,
+        // whose asymmetric insets made the block look off-centre.
+        label = [UILabel new];
+        label.tag = 7701;
+        label.numberOfLines = 0;
+        label.textAlignment = NSTextAlignmentCenter;
+        label.translatesAutoresizingMaskIntoConstraints = NO;
+        [cell.contentView addSubview:label];
+        [NSLayoutConstraint activateConstraints:@[
+            [label.leadingAnchor constraintEqualToAnchor:cell.contentView.leadingAnchor constant:20.0],
+            [label.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor constant:-20.0],
+            [label.centerYAnchor constraintEqualToAnchor:cell.contentView.centerYAnchor],
+            [label.topAnchor constraintGreaterThanOrEqualToAnchor:cell.contentView.topAnchor constant:11.0],
+            [label.bottomAnchor constraintLessThanOrEqualToAnchor:cell.contentView.bottomAnchor constant:-11.0]
+        ]];
+    }
+    return label;
+}
+
 - (void)styleLyricCell:(UITableViewCell *)cell current:(BOOL)current {
     // Same point size for every line: changing size on highlight changed
     // row height mid-scroll and lines overlapped. Weight/colour only.
-    cell.textLabel.font = [UIFont systemFontOfSize:19.0
+    UILabel *label = [self lyricLabelInCell:cell];
+    label.font = [UIFont systemFontOfSize:19.0
         weight:current ? UIFontWeightBold : UIFontWeightMedium];
-    cell.textLabel.textColor = current
+    label.textColor = current
         ? UIColor.labelColor : UIColor.secondaryLabelColor;
-    cell.textLabel.alpha = current ? 1.0 : 0.75;
+    label.alpha = current ? 1.0 : 0.75;
 }
 
 - (CGFloat)tableView:(UITableView *)tableView
@@ -1571,7 +1743,7 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
     // Fixed height per line, measured with the bold font so highlighting
     // can never change layout.
     NSString *text = self.lyricLines[(NSUInteger)indexPath.row][@"text"];
-    CGFloat width = MAX(tableView.bounds.size.width - 32.0, 100.0);
+    CGFloat width = MAX(tableView.bounds.size.width - 40.0, 100.0);
     CGRect rect = [text boundingRectWithSize:CGSizeMake(width, CGFLOAT_MAX)
         options:NSStringDrawingUsesLineFragmentOrigin
         attributes:@{NSFontAttributeName:
@@ -1589,9 +1761,9 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
         BOOL current = indexPath.row == self.currentLyricIndex;
         cell.backgroundColor = UIColor.clearColor;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        cell.textLabel.text = self.lyricLines[(NSUInteger)indexPath.row][@"text"];
-        cell.textLabel.numberOfLines = 0;
-        cell.textLabel.textAlignment = NSTextAlignmentCenter;
+        cell.textLabel.text = nil;
+        [self lyricLabelInCell:cell].text =
+            self.lyricLines[(NSUInteger)indexPath.row][@"text"];
         cell.clipsToBounds = YES;
         cell.contentView.clipsToBounds = YES;
         [self styleLyricCell:cell current:current];
