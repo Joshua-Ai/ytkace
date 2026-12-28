@@ -1,11 +1,16 @@
 name: Package IPA (reuse Live Activity artifact)
 on:
+  push:
+    branches: [music-downloads]
+    paths: ['.github/workflows/package-reuse.yml']
   workflow_dispatch:
     inputs:
       deb_run_id:
-        required: true
+        required: false
+        default: '52354466997'
       live_activity_run_id:
-        required: true
+        required: false
+        default: '52353896562'
 permissions:
   contents: read
   actions: read
@@ -17,13 +22,13 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: YTKACE-deb-rootless
-          run-id: ${{ inputs.deb_run_id }}
+          run-id: ${{ inputs.deb_run_id || '52354466997' }}
           github-token: ${{ github.token }}
           path: packages
       - uses: actions/download-artifact@v8
         with:
           name: YTKACE-live-activity
-          run-id: ${{ inputs.live_activity_run_id }}
+          run-id: ${{ inputs.live_activity_run_id || '52353896562' }}
           github-token: ${{ github.token }}
           path: live-activity-out
       - name: Setup
