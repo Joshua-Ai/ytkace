@@ -51,12 +51,12 @@
       ],
       "versions": [
         {
-          "version": "21.51.27",
-          "buildVersion": "21.51.27",
-          "date": "2026-12-28T19:01:25Z",
-          "localizedDescription": "## What's New\n\n### Search\n- Downloads search bar tidied up \u2014 neater pill, text and icon aligned like YouTube's own\n\n### Duplicate songs\n- Duplicate finder now lives inside each playlist (playlist \u2022\u2022\u2022 menu \u2192 Find duplicates in this playlist)\n- The same song in two different playlists is fine and is never flagged\n- Removing extras only takes them out of that playlist \u2014 your downloads and other playlists are kept\n- The old whole-library duplicate finder is gone",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.26.0/YTKACE-music-ios17.ipa",
-          "size": 145899511,
+          "version": "21.51.28",
+          "buildVersion": "21.51.28",
+          "date": "2026-12-28T20:12:39Z",
+          "localizedDescription": "YTKACE Enhanced v1.27\n\nImprovements\n\u2022 Downloads search bar is slimmer, darker and properly aligned\n\u2022 The Downloads header now says Downloads\n\u2022 Playlist covers are square, with the count badge matching the song count\n\u2022 Playlist names sit closer to their song count and size",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.27.0/YTKACE-music-ios17.ipa",
+          "size": 145900813,
           "minOSVersion": "17.0"
         },
         {
