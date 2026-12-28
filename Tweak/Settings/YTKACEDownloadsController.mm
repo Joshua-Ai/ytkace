@@ -583,11 +583,11 @@ static NSString *YTKACEFileDetailsText(NSURL *URL, long long size) {
 
 @interface YTKACEDownloadsController ()
     <UICollectionViewDataSource, UICollectionViewDelegateFlowLayout,
-     UIGestureRecognizerDelegate, UISearchBarDelegate>
+     UIGestureRecognizerDelegate, UITextFieldDelegate>
 @property(nonatomic, strong) UIStackView *controlBar;
 @property(nonatomic, strong) UILabel *libraryTitleLabel;
 @property(nonatomic, strong) UISegmentedControl *segmentedControl;
-@property(nonatomic, strong) UISearchBar *searchBar;
+@property(nonatomic, strong) UISearchTextField *searchBar;
 @property(nonatomic, copy) NSString *searchQuery;
 @property(nonatomic, strong) UICollectionView *collectionView;
 @property(nonatomic, strong) UILabel *emptyLabel;
@@ -647,6 +647,8 @@ static void YTKACEStoreMode(NSString *field, NSInteger segment, NSInteger mode) 
         YTKACEInterfaceSurfaceColor(self.traitCollection);
     self.miniTitleLabel.textColor = UIColor.labelColor;
     self.miniSubtitleLabel.textColor = UIColor.secondaryLabelColor;
+    self.searchBar.backgroundColor =
+        YTKACEInterfaceSurfaceColor(self.traitCollection);
     self.miniPlayButton.tintColor = UIColor.labelColor;
     self.libraryTitleLabel.textColor = UIColor.labelColor;
 }
@@ -675,27 +677,27 @@ static void YTKACEStoreMode(NSString *field, NSInteger segment, NSInteger mode) 
     self.sortMode = YTKACEStoredMode(@"Sort", tab, 6);
     [self.segmentedControl addTarget:self action:@selector(segmentChanged)
                     forControlEvents:UIControlEventValueChanged];
-    self.searchBar = [UISearchBar new];
+    // Use the native search field directly, not UISearchBar: UISearchBar
+    // lays its inner field out at its own taller height and lets it
+    // overflow the bar's bounds, so a height constraint on the bar did
+    // not shrink the visible pill. The field itself honours the 34pt
+    // height constraint below exactly.
+    self.searchBar = [UISearchTextField new];
     self.searchBar.delegate = self;
     self.searchBar.placeholder = YTKACELocalized(@"Search downloads");
-    self.searchBar.searchBarStyle = UISearchBarStyleMinimal;
     self.searchBar.autocapitalizationType = UITextAutocapitalizationTypeNone;
     self.searchBar.autocorrectionType = UITextAutocorrectionTypeNo;
     self.searchBar.returnKeyType = UIReturnKeySearch;
     self.searchBar.tintColor = UIColor.labelColor;
-    // Native field, just sized like YouTube's: 36pt pill, 15pt text,
-    // icon and placeholder on one baseline with even side padding.
-    UISearchTextField *searchField = self.searchBar.searchTextField;
-    searchField.font = [UIFont systemFontOfSize:15.0];
-    searchField.textColor = UIColor.labelColor;
-    searchField.backgroundColor = YTKACEInterfaceSurfaceColor(self.traitCollection);
-    searchField.layer.cornerRadius = 18.0;
-    searchField.layer.cornerCurve = kCACornerCurveContinuous;
-    searchField.clipsToBounds = YES;
-    [self.searchBar setSearchFieldBackgroundPositionAdjustment:
-        UIOffsetMake(0.0, 0.0)];
-    [self.searchBar setSearchTextPositionAdjustment:UIOffsetMake(2.0, 0.0)];
-    self.searchBar.backgroundImage = [UIImage new];
+    self.searchBar.font = [UIFont systemFontOfSize:15.0];
+    self.searchBar.textColor = UIColor.labelColor;
+    self.searchBar.backgroundColor =
+        YTKACEInterfaceSurfaceColor(self.traitCollection);
+    self.searchBar.layer.cornerRadius = 17.0;
+    self.searchBar.layer.cornerCurve = kCACornerCurveContinuous;
+    self.searchBar.clipsToBounds = YES;
+    [self.searchBar addTarget:self action:@selector(searchTextChanged:)
+             forControlEvents:UIControlEventEditingChanged];
     self.searchBar.translatesAutoresizingMaskIntoConstraints = NO;
 
     UIButton *settingsButton = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -796,7 +798,7 @@ static void YTKACEStoreMode(NSString *field, NSInteger segment, NSInteger mode) 
         [self.searchBar.topAnchor constraintEqualToAnchor:self.segmentedControl.bottomAnchor constant:8.0],
         [self.searchBar.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:14.0],
         [self.searchBar.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-14.0],
-        [self.searchBar.heightAnchor constraintEqualToConstant:36.0],
+        [self.searchBar.heightAnchor constraintEqualToConstant:34.0],
         [self.collectionView.topAnchor constraintEqualToAnchor:self.searchBar.bottomAnchor constant:4.0],
         [self.collectionView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [self.collectionView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
@@ -1157,14 +1159,20 @@ referenceSizeForHeaderInSection:(NSInteger)section {
     return NO;
 }
 
-- (void)searchBar:(UISearchBar *)searchBar textDidChange:(NSString *)searchText {
-    (void)searchBar;
-    self.searchQuery = searchText;
+- (void)searchTextChanged:(UISearchTextField *)searchField {
+    self.searchQuery = searchField.text;
     [self reloadFiles];
 }
 
-- (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar {
-    [searchBar resignFirstResponder];
+- (BOOL)textFieldShouldReturn:(UITextField *)textField {
+    [textField resignFirstResponder];
+    return YES;
+}
+
+- (BOOL)textFieldShouldClear:(UITextField *)textField {
+    self.searchQuery = @"";
+    [self reloadFiles];
+    return YES;
 }
 
 - (void)reloadFiles {
