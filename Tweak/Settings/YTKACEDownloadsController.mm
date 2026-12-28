@@ -1307,6 +1307,128 @@ referenceSizeForHeaderInSection:(NSInteger)section {
     self.libraryButton.showsMenuAsPrimaryAction = YES;
 }
 
+- (void)exportSongList {
+    NSArray<NSURL *> *files = YTKACEDownloadedMediaFiles(@[@"Audio"]);
+    NSMutableString *text = [NSMutableString stringWithFormat:
+        @"YTKACE Enhanced — %@ (%lu)\n\n",
+        YTKACELocalized(@"Songs"), (unsigned long)files.count];
+    NSMutableArray<NSString *> *lines = [NSMutableArray array];
+    for (NSURL *fileURL in files) {
+        NSDictionary *meta = YTKACEDisplayMusicMetadata(fileURL);
+        NSMutableString *line = [NSMutableString stringWithString:
+            meta[@"title"] ?: fileURL.lastPathComponent];
+        if (meta[@"artist"].length != 0) {
+            [line appendFormat:@" — %@", meta[@"artist"]];
+        }
+        if (meta[@"album"].length != 0) {
+            [line appendFormat:@" (%@)", meta[@"album"]];
+        }
+        NSString *videoID = YTKACEStoredVideoID(fileURL);
+        if (videoID.length != 0) {
+            [line appendFormat:@"\nhttps://music.youtube.com/watch?v=%@",
+                videoID];
+        }
+        [lines addObject:line];
+    }
+    [lines sortUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+    [text appendString:[lines componentsJoinedByString:@"\n"]];
+    NSURL *out = [NSURL fileURLWithPath:
+        [NSTemporaryDirectory() stringByAppendingPathComponent:
+            @"YTKACE-Songs.txt"]];
+    if (![text writeToURL:out atomically:YES
+                 encoding:NSUTF8StringEncoding error:nil]) {
+        YTKACEShowNotice(YTKACELocalized(@"Export failed"));
+        return;
+    }
+    UIActivityViewController *share = [[UIActivityViewController alloc]
+        initWithActivityItems:@[out] applicationActivities:nil];
+    share.popoverPresentationController.sourceView = self.libraryButton;
+    share.popoverPresentationController.sourceRect =
+        self.libraryButton.bounds;
+    [self presentViewController:share animated:YES completion:nil];
+}
+
+- (void)findDuplicateSongs {
+    NSArray<NSURL *> *files = YTKACEDownloadedMediaFiles(@[@"Audio"]);
+    NSMutableDictionary<NSString *, NSMutableArray<NSURL *> *> *groups =
+        [NSMutableDictionary dictionary];
+    for (NSURL *fileURL in files) {
+        NSDictionary *meta = YTKACEDisplayMusicMetadata(fileURL);
+        NSString *videoID = YTKACEStoredVideoID(fileURL);
+        NSString *key = videoID.length != 0
+            ? [@"id:" stringByAppendingString:videoID]
+            : [NSString stringWithFormat:@"%@|%@",
+                (meta[@"title"] ?: @"").lowercaseString,
+                (meta[@"artist"] ?: @"").lowercaseString];
+        if (key.length <= 1) continue;
+        if (groups[key] == nil) groups[key] = [NSMutableArray array];
+        [groups[key] addObject:fileURL];
+    }
+    NSMutableArray<NSArray<NSURL *> *> *dupes = [NSMutableArray array];
+    for (NSString *key in groups) {
+        if (groups[key].count > 1) [dupes addObject:groups[key]];
+    }
+    if (dupes.count == 0) {
+        YTKACEShowNotice(YTKACELocalized(@"No duplicate songs found"));
+        return;
+    }
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    NSUInteger extras = 0;
+    for (NSArray<NSURL *> *group in dupes) {
+        extras += group.count - 1;
+        [names addObject:[NSString stringWithFormat:@"%@ ×%lu",
+            YTKACEMusicTitleForURL(group.firstObject),
+            (unsigned long)group.count]];
+    }
+    UIAlertController *alert = [UIAlertController
+        alertControllerWithTitle:YTKACELocalized(@"Duplicate songs")
+        message:[names componentsJoinedByString:@"\n"]
+        preferredStyle:UIAlertControllerStyleAlert];
+    __weak __typeof__(self) weakSelf = self;
+    [alert addAction:[UIAlertAction
+        actionWithTitle:[NSString stringWithFormat:
+            YTKACELocalized(@"Delete %lu extras (keep largest)"),
+            (unsigned long)extras]
+        style:UIAlertActionStyleDestructive
+        handler:^(__unused UIAlertAction *action) {
+            NSUInteger removed = 0;
+            for (NSArray<NSURL *> *group in dupes) {
+                NSURL *keep = nil;
+                unsigned long long keepSize = 0;
+                for (NSURL *fileURL in group) {
+                    NSNumber *size = nil;
+                    [fileURL getResourceValue:&size
+                        forKey:NSURLFileSizeKey error:nil];
+                    if (keep == nil || size.unsignedLongLongValue > keepSize) {
+                        keep = fileURL;
+                        keepSize = size.unsignedLongLongValue;
+                    }
+                }
+                for (NSURL *fileURL in group) {
+                    if ([fileURL isEqual:keep]) continue;
+                    if ([NSFileManager.defaultManager
+                            removeItemAtURL:fileURL error:nil]) {
+                        removed++;
+                        for (NSURL *sidecar in YTKACESidecarURLs(fileURL)) {
+                            [NSFileManager.defaultManager
+                                removeItemAtURL:sidecar error:nil];
+                        }
+                    }
+                }
+            }
+            [NSNotificationCenter.defaultCenter
+                postNotificationName:YTKACEDownloadLibraryChanged object:nil];
+            YTKACEShowNotice([NSString stringWithFormat:
+                YTKACELocalized(@"Removed %lu duplicate songs"),
+                (unsigned long)removed]);
+            [weakSelf reloadFiles];
+        }]];
+    [alert addAction:[UIAlertAction
+        actionWithTitle:YTKACELocalized(@"Cancel")
+        style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)updateLibraryMenu {
     if (self.libraryButton == nil) return;
     __weak __typeof__(self) weakSelf = self;
@@ -1373,8 +1495,22 @@ referenceSizeForHeaderInSection:(NSInteger)section {
                                       children:layoutActions];
     UIMenu *sortMenu = [UIMenu menuWithTitle:YTKACELocalized(@"Sort")
                                     children:sortActions];
+    UIAction *exportAction = [UIAction
+        actionWithTitle:YTKACELocalized(@"Export song list")
+        image:[UIImage systemImageNamed:@"square.and.arrow.up"]
+        identifier:nil handler:^(__unused UIAction *selected) {
+            [weakSelf exportSongList];
+        }];
+    UIAction *dupeAction = [UIAction
+        actionWithTitle:YTKACELocalized(@"Find duplicate songs")
+        image:[UIImage systemImageNamed:@"doc.on.doc"]
+        identifier:nil handler:^(__unused UIAction *selected) {
+            [weakSelf findDuplicateSongs];
+        }];
+    UIMenu *toolsMenu = [UIMenu menuWithTitle:YTKACELocalized(@"Tools")
+        children:@[exportAction, dupeAction]];
     self.libraryButton.menu = [UIMenu menuWithTitle:@""
-                                           children:@[layoutMenu, sortMenu]];
+        children:@[layoutMenu, sortMenu, toolsMenu]];
     self.libraryButton.showsMenuAsPrimaryAction = NO;
 }
 

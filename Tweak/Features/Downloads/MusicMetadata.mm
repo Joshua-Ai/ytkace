@@ -27,6 +27,7 @@ static NSString *YTKACECleaned(NSString *value) {
     NSString *result = value ?: @"";
     // Drop bracketed decorations: (Official Video), [HD], (Lyrics), ...
     static NSRegularExpression *brackets;
+    static NSRegularExpression *fromBrackets;
     static NSRegularExpression *suffixes;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
@@ -34,11 +35,17 @@ static NSString *YTKACECleaned(NSString *value) {
             @"\\s*[\\(\\[][^\\(\\)\\[\\]]*\\b(official|video|audio|lyrics?|hd|hq|4k|"
             @"visualizer|mv|music video|remaster(ed)?|explicit|clean)\\b[^\\(\\)\\[\\]]*[\\)\\]]"
             options:NSRegularExpressionCaseInsensitive error:nil];
+        // "(From -Thallumaala)", "(From the series Arcane ...)" etc.
+        fromBrackets = [NSRegularExpression regularExpressionWithPattern:
+            @"\\s*[\\(\\[]\\s*from\\b[^\\(\\)\\[\\]]*[\\)\\]]"
+            options:NSRegularExpressionCaseInsensitive error:nil];
         suffixes = [NSRegularExpression regularExpressionWithPattern:
             @"\\s*[-|]\\s*(official\\s+)?(music\\s+)?(video|audio|lyrics?|visualizer)\\s*$"
             options:NSRegularExpressionCaseInsensitive error:nil];
     });
     result = [brackets stringByReplacingMatchesInString:result options:0
+        range:NSMakeRange(0, result.length) withTemplate:@""];
+    result = [fromBrackets stringByReplacingMatchesInString:result options:0
         range:NSMakeRange(0, result.length) withTemplate:@""];
     result = [suffixes stringByReplacingMatchesInString:result options:0
         range:NSMakeRange(0, result.length) withTemplate:@""];
@@ -51,12 +58,44 @@ NSDictionary<NSString *, NSString *> *YTKACECleanMusicMetadata(
         NSString *rawTitle, NSString *channel) {
     NSString *title = YTKACECleaned(rawTitle);
     NSString *artist = @"";
+    // "(feat. X)" / "ft. X" belongs in the artist line, not the title.
+    static NSRegularExpression *featRegex;
+    static dispatch_once_t featOnce;
+    dispatch_once(&featOnce, ^{
+        featRegex = [NSRegularExpression regularExpressionWithPattern:
+            @"\\s*[\\(\\[]\\s*(?:feat\\.?|ft\\.?|featuring)\\s+([^\\)\\]]+)[\\)\\]]"
+            options:NSRegularExpressionCaseInsensitive error:nil];
+    });
+    NSTextCheckingResult *featMatch = [featRegex firstMatchInString:title
+        options:0 range:NSMakeRange(0, title.length)];
+    NSString *featured = nil;
+    if (featMatch != nil && featMatch.numberOfRanges > 1) {
+        featured = [[title substringWithRange:[featMatch rangeAtIndex:1]]
+            stringByTrimmingCharactersInSet:
+                NSCharacterSet.whitespaceCharacterSet];
+        title = YTKACECleaned([featRegex
+            stringByReplacingMatchesInString:title options:0
+            range:NSMakeRange(0, title.length) withTemplate:@""]);
+    }
     NSString *cleanChannel = [channel stringByTrimmingCharactersInSet:
         NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
     BOOL topicChannel = [cleanChannel.lowercaseString hasSuffix:@"- topic"];
     if (topicChannel) {
         artist = [[cleanChannel substringToIndex:cleanChannel.length - 7]
             stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    }
+    // "Einaudi- Experience": surname-dash-title, when the channel
+    // confirms the surname.
+    NSRange dashRange = [title rangeOfString:@"- "];
+    if (dashRange.location != NSNotFound && dashRange.location > 0 &&
+        dashRange.location <= 30) {
+        NSString *left = [title substringToIndex:dashRange.location];
+        if ([left rangeOfString:@" "].location == NSNotFound &&
+            [cleanChannel.lowercaseString
+                rangeOfString:left.lowercaseString].location != NSNotFound) {
+            if (artist.length == 0) artist = cleanChannel;
+            title = [title substringFromIndex:dashRange.location + 2];
+        }
     }
     // "Artist - Title" (also en/em dashes). Only split when the left side
     // looks like a name, not a sentence.
@@ -76,6 +115,12 @@ NSDictionary<NSString *, NSString *> *YTKACECleanMusicMetadata(
         break;
     }
     if (artist.length == 0 && cleanChannel.length != 0) artist = cleanChannel;
+    if (featured.length != 0 &&
+        [artist.lowercaseString rangeOfString:featured.lowercaseString].location == NSNotFound) {
+        artist = artist.length != 0
+            ? [NSString stringWithFormat:@"%@, %@", artist, featured]
+            : featured;
+    }
     NSMutableDictionary *metadata = [NSMutableDictionary dictionary];
     if (title.length != 0) metadata[@"title"] = title;
     if (artist.length != 0) metadata[@"artist"] = artist;
@@ -95,7 +140,7 @@ NSDictionary<NSString *, NSString *> *YTKACEStoredMusicMetadata(NSURL *fileURL) 
     id record = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
     if (![record isKindOfClass:NSDictionary.class]) return nil;
     NSMutableDictionary *metadata = [NSMutableDictionary dictionary];
-    for (NSString *key in @[@"title", @"artist", @"album", @"cover"]) {
+    for (NSString *key in @[@"title", @"artist", @"album", @"cover", @"clean", @"manual"]) {
         id value = record[key];
         if ([value isKindOfClass:NSString.class] && [value length] != 0) {
             metadata[key] = value;
@@ -250,6 +295,16 @@ static void YTKACEFetchITunesArtwork(NSString *title, NSString *artist,
                                                             withString:@"600x600"];
         NSMutableDictionary *metadata = [NSMutableDictionary dictionary];
         metadata[@"cover"] = @"itunes";
+        // Confident match: iTunes knows featured artists the channel
+        // name misses (FRIENDS -> Marshmello, Anne-Marie).
+        if ([best[@"trackName"] isKindOfClass:NSString.class] &&
+            [best[@"trackName"] caseInsensitiveCompare:title] == NSOrderedSame) {
+            metadata[@"title"] = best[@"trackName"];
+            if ([best[@"artistName"] isKindOfClass:NSString.class] &&
+                [best[@"artistName"] length] != 0) {
+                metadata[@"artist"] = best[@"artistName"];
+            }
+        }
         if ([best[@"collectionName"] isKindOfClass:NSString.class]) {
             metadata[@"album"] = best[@"collectionName"];
         }
@@ -351,12 +406,18 @@ static void YTKACEBackfillOne(NSURL *fileURL, BOOL *didNetwork) {
     NSDictionary<NSString *, NSString *> *stored =
         YTKACEStoredMusicMetadata(fileURL);
     NSString *coverMark = stored[@"cover"];
+    // Manual edits are never overwritten by cleanup.
+    if ([stored[@"manual"] isEqualToString:@"1"]) return;
+    BOOL coverDone = [coverMark isEqualToString:@"ytmusic"] ||
+        [coverMark isEqualToString:@"itunes"] ||
+        [coverMark isEqualToString:@"manual"];
+    BOOL cleanDone = [stored[@"clean"] isEqualToString:@"v2"];
     // Only a cover actually fetched from YT Music / iTunes counts as done.
     // Older marks ("existing" square thumbnail art, "backfill", "crop")
-    // mean the real album art was never fetched: retry those.
-    if ([coverMark isEqualToString:@"ytmusic"] ||
-        [coverMark isEqualToString:@"itunes"] ||
-        [coverMark isEqualToString:@"manual"]) return;
+    // mean the real album art was never fetched: retry those. Even with
+    // the cover done, the metadata cleanup pass (featured artists,
+    // "(From ...)" titles) still runs once per song.
+    if (coverDone && cleanDone) return;
     if ([coverMark hasPrefix:@"none:"] || [coverMark hasPrefix:@"crop:"]) {
         NSTimeInterval tried = [[coverMark componentsSeparatedByString:@":"]
             .lastObject doubleValue];
@@ -368,12 +429,18 @@ static void YTKACEBackfillOne(NSURL *fileURL, BOOL *didNetwork) {
     // Clean title/artist from the filename + stored channel ("- Topic"
     // removed). Existing stored values win; only gaps are filled.
     NSDictionary *parsed = YTKACECleanMusicMetadata(
-        fileURL.lastPathComponent.stringByDeletingPathExtension,
+        stored[@"title"] ?:
+            fileURL.lastPathComponent.stringByDeletingPathExtension,
         YTKACEStoredChannelName(fileURL));
     NSMutableDictionary *metadata = [NSMutableDictionary dictionary];
-    for (NSString *key in @[@"title", @"artist", @"album"]) {
-        NSString *value = stored[key] ?: parsed[key];
-        if (value.length != 0) metadata[key] = value;
+    for (NSString *key in @[@"title", @"artist", @"album", @"cover"]) {
+        if (stored[key].length != 0) metadata[key] = stored[key];
+    }
+    // Cleaned title wins; cleaned artist fills gaps (featured artists
+    // from iTunes below replace it on a confident match).
+    if (parsed[@"title"].length != 0) metadata[@"title"] = parsed[@"title"];
+    if (metadata[@"artist"].length == 0 && parsed[@"artist"].length != 0) {
+        metadata[@"artist"] = parsed[@"artist"];
     }
     NSString *artist = metadata[@"artist"];
     if ([artist.lowercaseString hasSuffix:@"- topic"]) {
@@ -390,7 +457,17 @@ static void YTKACEBackfillOne(NSURL *fileURL, BOOL *didNetwork) {
     __block NSDictionary *extra = nil;
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
     *didNetwork = YES;
-    YTKACEFetchMusicArtwork(YTKACEStoredVideoID(fileURL),
+    if (coverDone) {
+        // Cover already real album art: metadata-only iTunes check for
+        // featured artists; artwork result is ignored.
+        YTKACEFetchITunesArtwork(metadata[@"title"] ?:
+                fileURL.lastPathComponent.stringByDeletingPathExtension,
+            metadata[@"artist"],
+            ^(__unused NSData *ignored, NSDictionary *fetchedExtra) {
+                extra = fetchedExtra;
+                dispatch_semaphore_signal(done);
+            });
+    } else YTKACEFetchMusicArtwork(YTKACEStoredVideoID(fileURL),
                             metadata[@"title"] ?:
                                 fileURL.lastPathComponent
                                     .stringByDeletingPathExtension,
@@ -403,7 +480,11 @@ static void YTKACEBackfillOne(NSURL *fileURL, BOOL *didNetwork) {
     dispatch_semaphore_wait(done,
         dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC));
 
-    NSString *source = extra[@"cover"] ?: @"backfill";
+    if (extra[@"title"].length != 0) metadata[@"title"] = extra[@"title"];
+    if (extra[@"artist"].length != 0) metadata[@"artist"] = extra[@"artist"];
+    metadata[@"clean"] = @"v2";
+    NSString *source = coverDone ? coverMark
+        : (extra[@"cover"] ?: @"backfill");
     BOOL fetched = artwork.length != 0;
     if (artwork.length == 0 && !YTKACEIsGoodSquareCover(existing)) {
         // Last resort: square-crop whatever wide art the file already
@@ -425,14 +506,14 @@ static void YTKACEBackfillOne(NSURL *fileURL, BOOL *didNetwork) {
                 (long long)NSDate.date.timeIntervalSince1970];
         }
     }
-    if (!fetched && artwork.length == 0) {
+    if (!coverDone && !fetched && artwork.length == 0) {
         metadata[@"cover"] = [NSString stringWithFormat:@"crop:%lld",
             (long long)NSDate.date.timeIntervalSince1970];
     }
     if (extra[@"album"] != nil && metadata[@"album"] == nil) {
         metadata[@"album"] = extra[@"album"];
     }
-    if (artwork.length != 0) {
+    if (!coverDone && artwork.length != 0) {
         // Sidecar JPEG: the library, playlist rows, player and lock
         // screen all read it first (MediaArtwork), and writing it never
         // rewrites the audio file itself, so a playing song is safe.
@@ -442,7 +523,7 @@ static void YTKACEBackfillOne(NSURL *fileURL, BOOL *didNetwork) {
             metadata[@"cover"] = source;
         }
     }
-    if (metadata[@"cover"] == nil) {
+    if (!coverDone && metadata[@"cover"] == nil) {
         metadata[@"cover"] = [NSString stringWithFormat:@"none:%lld",
             (long long)NSDate.date.timeIntervalSince1970];
     }
@@ -597,6 +678,8 @@ void YTKACEPresentMusicMetadataEditor(UIViewController *presenter,
                 if (value.length != 0) metadata[fields[i]] = value;
                 else [metadata removeObjectForKey:fields[i]];
             }
+            metadata[@"manual"] = @"1";
+            metadata[@"clean"] = @"v2";
             YTKACEStoreMusicMetadata(fileURL, metadata);
             YTKACEInvalidateMediaInfo(fileURL);
             [NSNotificationCenter.defaultCenter

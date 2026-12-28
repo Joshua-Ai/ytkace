@@ -5,6 +5,7 @@
 #import "DownloadLog.h"
 
 #import <UIKit/UIKit.h>
+#import <UserNotifications/UserNotifications.h>
 #import <math.h>
 
 @interface YTKACEDownloadProgressItem : NSObject
@@ -559,6 +560,30 @@ NSNotificationName const YTKACEDownloadJobsDidChangeNotification = @"YTKACEDownl
         }
         if ([self.visibleIdentifier isEqualToString:identifier]) [self renderItem:item];
         [self postChange];
+        // No Live Activity is possible from an injected tweak (that
+        // needs a widget extension this app does not have), so a
+        // completion notification is the lock-screen fallback.
+        if (success && UIApplication.sharedApplication.applicationState !=
+                UIApplicationStateActive) {
+            UNUserNotificationCenter *center =
+                UNUserNotificationCenter.currentNotificationCenter;
+            [center requestAuthorizationWithOptions:
+                UNAuthorizationOptionAlert | UNAuthorizationOptionSound
+                completionHandler:^(BOOL granted, __unused NSError *error) {
+                if (!granted) return;
+                UNMutableNotificationContent *content =
+                    [UNMutableNotificationContent new];
+                content.title = YTKACELocalized(@"Download complete");
+                content.body = item.title ?: @"";
+                content.sound = UNNotificationSound.defaultSound;
+                UNNotificationRequest *request = [UNNotificationRequest
+                    requestWithIdentifier:
+                        [@"ytkace-download-" stringByAppendingString:identifier]
+                    content:content trigger:nil];
+                [center addNotificationRequest:request
+                         withCompletionHandler:nil];
+            }];
+        }
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC),
                        dispatch_get_main_queue(), ^{
             if (self.items[identifier] == item) [self removeItem:identifier];

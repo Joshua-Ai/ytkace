@@ -2195,6 +2195,7 @@ static NSInteger YTKACEAudioKbps(YTKACEStreamOption *option) {
             ^(NSData *artwork, NSDictionary *extra) {
             if (extra.count != 0) {
                 [metadata addEntriesFromDictionary:extra];
+                if (extra[@"artist"] != nil) metadata[@"clean"] = @"v2";
                 YTKACEStoreMusicMetadata(destination, metadata);
             }
             if (artwork.length == 0) {
