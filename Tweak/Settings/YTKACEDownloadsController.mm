@@ -583,6 +583,7 @@ static NSString *YTKACEFileDetailsText(NSURL *URL, long long size) {
 @property(nonatomic, strong) UICollectionView *collectionView;
 @property(nonatomic, strong) UILabel *emptyLabel;
 @property(nonatomic, strong) UIButton *libraryButton;
+@property(nonatomic, strong) UIButton *toolsButton;
 @property(nonatomic, strong) UIButton *sortButton;
 @property(nonatomic, copy) NSArray<NSURL *> *files;
 @property(nonatomic, copy) NSArray *entries;
@@ -674,6 +675,16 @@ static void YTKACEStoreMode(NSString *field, NSInteger segment, NSInteger mode) 
 
     UIButton *settingsButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.libraryButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    // Visible Tools entry in the header: Export / Find duplicates used to
+    // hide inside a fallback menu the native sheet never showed.
+    self.toolsButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [self.toolsButton setImage:[[UIImage systemImageNamed:@"wrench.and.screwdriver"]
+        imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]
+        forState:UIControlStateNormal];
+    self.toolsButton.tintColor = UIColor.labelColor;
+    self.toolsButton.accessibilityLabel = YTKACELocalized(@"Tools");
+    [self.toolsButton.widthAnchor constraintEqualToConstant:36.0].active = YES;
+    self.toolsButton.showsMenuAsPrimaryAction = YES;
     [settingsButton setImage:[[YTKACEGearImage()
         imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]
         imageWithAlignmentRectInsets:UIEdgeInsetsMake(-1.0, -1.0, -1.0, -1.0)]
@@ -702,8 +713,9 @@ static void YTKACEStoreMode(NSString *field, NSInteger segment, NSInteger mode) 
                      forControlEvents:UIControlEventTouchUpInside];
     self.addPlaylistButton.hidden = tab != YTKACEPlaylistsSegment;
     NSArray *controls = self.hidesSettingsButton
-        ? @[self.addPlaylistButton, self.libraryButton]
-        : @[self.addPlaylistButton, settingsButton, self.libraryButton];
+        ? @[self.addPlaylistButton, self.toolsButton, self.libraryButton]
+        : @[self.addPlaylistButton, settingsButton, self.toolsButton,
+            self.libraryButton];
     self.controlBar = [[UIStackView alloc] initWithArrangedSubviews:controls];
     self.controlBar.axis = UILayoutConstraintAxisHorizontal;
     self.controlBar.spacing = 4.0;
@@ -1300,6 +1312,21 @@ referenceSizeForHeaderInSection:(NSInteger)section {
             }];
         [actions addObject:action ?: NSNull.null];
     }
+    // Tools belong in this sheet too; it is what actually shows.
+    id exportSheetAction = [self nativeActionWithTitle:
+        YTKACELocalized(@"Export song list") asset:@""
+        symbol:@"square.and.arrow.up"
+        handler:^(__unused UIAlertAction *alertAction) {
+            [weakSelf exportSongList];
+        }];
+    if (exportSheetAction != nil) [actions addObject:exportSheetAction];
+    id dupeSheetAction = [self nativeActionWithTitle:
+        YTKACELocalized(@"Find duplicate songs") asset:@""
+        symbol:@"doc.on.doc"
+        handler:^(__unused UIAlertAction *alertAction) {
+            [weakSelf findDuplicateSongs];
+        }];
+    if (dupeSheetAction != nil) [actions addObject:dupeSheetAction];
     if ([self presentNativeLibrarySheetWithTitle:YTKACELocalized(@"View Options")
                                          actions:actions sourceView:sender]) {
         return;
@@ -1512,6 +1539,21 @@ referenceSizeForHeaderInSection:(NSInteger)section {
     self.libraryButton.menu = [UIMenu menuWithTitle:@""
         children:@[layoutMenu, sortMenu, toolsMenu]];
     self.libraryButton.showsMenuAsPrimaryAction = NO;
+    UIAction *toolsExport = [UIAction
+        actionWithTitle:YTKACELocalized(@"Export song list")
+        image:[UIImage systemImageNamed:@"square.and.arrow.up"]
+        identifier:nil handler:^(__unused UIAction *selected) {
+            [weakSelf exportSongList];
+        }];
+    UIAction *toolsDupe = [UIAction
+        actionWithTitle:YTKACELocalized(@"Find duplicate songs")
+        image:[UIImage systemImageNamed:@"doc.on.doc"]
+        identifier:nil handler:^(__unused UIAction *selected) {
+            [weakSelf findDuplicateSongs];
+        }];
+    self.toolsButton.menu = [UIMenu menuWithTitle:YTKACELocalized(@"Tools")
+        children:@[toolsExport, toolsDupe]];
+    self.toolsButton.showsMenuAsPrimaryAction = YES;
 }
 
 - (void)toggleLayout {
