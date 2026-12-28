@@ -17,10 +17,19 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "21.51.20",
+          "buildVersion": "21.51.20",
+          "date": "2026-12-28T02:15:39Z",
+          "localizedDescription": "Enhanced version v1.19\n\nImprovements\n• Aa button now shows English letters only, replacing the original line\n• Turn Aa off to see the original script again",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.19.0/YTKACE-music-ios17.ipa",
+          "size": 145767157,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "21.51.19",
           "buildVersion": "21.51.19",
           "date": "2026-12-28T01:47:15Z",
-          "localizedDescription": "Enhanced version v1.18\n\nFixes\n\u2022 Malayalam romanised lyrics now convert every word \u2014 no lines left in Malayalam script\n\u2022 Mixed-language lines romanise fully too\n\nImprovements\n\u2022 Renamed to YTKACE Enhanced",
+          "localizedDescription": "Enhanced version v1.18\n\nFixes\n• Malayalam romanised lyrics now convert every word — no lines left in Malayalam script\n• Mixed-language lines romanise fully too\n\nImprovements\n• Renamed to YTKACE Enhanced",
           "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.18.0/YTKACE-music-ios17.ipa",
           "size": 145766882,
           "minOSVersion": "17.0"
@@ -29,7 +38,7 @@
           "version": "21.51.18",
           "buildVersion": "21.51.18",
           "date": "2026-12-27T18:51:26Z",
-          "localizedDescription": "Music version v1.17\n\nImprovements\n\u2022 Romanised lyrics (Aa button) now work for more languages, not just Malayalam\n\u2022 Hindi, Punjabi, Tamil, Telugu, Kannada, Bengali, Gujarati, Odia and Urdu lyrics can show English letters underneath",
+          "localizedDescription": "Music version v1.17\n\nImprovements\n• Romanised lyrics (Aa button) now work for more languages, not just Malayalam\n• Hindi, Punjabi, Tamil, Telugu, Kannada, Bengali, Gujarati, Odia and Urdu lyrics can show English letters underneath",
           "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.17.0/YTKACE-music-ios17.ipa",
           "size": 145760763,
           "minOSVersion": "17.0"
