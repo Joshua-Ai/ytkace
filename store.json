@@ -17,37 +17,31 @@
       "category": "entertainment",
       "screenshots": [
         {
-          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/music-downloads-v4.png",
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/music-downloads-v5.png",
           "width": 900,
           "height": 1700
         },
         {
-          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/synced-lyrics-v4.png",
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/synced-lyrics-v5.png",
           "width": 900,
           "height": 1700
         },
         {
-          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/romanised-lyrics-v4.png",
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/settings-v5.png",
           "width": 900,
           "height": 1700
         },
         {
-          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/settings-v4.png",
-          "width": 900,
-          "height": 1700
-        },
-        {
-          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/playlist-tools-v4.png",
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/playlist-tools-v5.png",
           "width": 900,
           "height": 1700
         }
       ],
       "screenshotURLs": [
-        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/music-downloads-v4.png",
-        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/synced-lyrics-v4.png",
-        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/romanised-lyrics-v4.png",
-        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/settings-v4.png",
-        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/playlist-tools-v4.png"
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/music-downloads-v5.png",
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/synced-lyrics-v5.png",
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/settings-v5.png",
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/playlist-tools-v5.png"
       ],
       "versions": [
         {
