@@ -1,5 +1,6 @@
 #import "GlobalDownloadMiniPlayer.h"
 #import "../../YTKACE.h"
+#import "DownloadPlaylists.h"
 #import "MediaArtwork.h"
 #import "MusicMetadata.h"
 #import "YTKACEAudioPlayerController.h"
@@ -281,13 +282,17 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
     if (self.card != nil) return;
     self.card = [UIView new];
     self.card.layer.shadowColor = UIColor.blackColor.CGColor;
-    self.card.layer.shadowOpacity = 0.35;
-    self.card.layer.shadowRadius = 12.0;
-    self.card.layer.shadowOffset = CGSizeMake(0.0, 4.0);
+    self.card.layer.shadowOpacity = 0.28;
+    self.card.layer.shadowRadius = 16.0;
+    self.card.layer.shadowOffset = CGSizeMake(0.0, 6.0);
 
     self.content = [UIView new];
     self.content.backgroundColor = UIColor.blackColor;
-    self.content.layer.cornerRadius = 12.0;
+    self.content.layer.cornerRadius = 16.0;
+    self.content.layer.cornerCurve = kCACornerCurveContinuous;
+    self.content.layer.borderWidth = 0.5;
+    self.content.layer.borderColor =
+        [UIColor colorWithWhite:1.0 alpha:0.18].CGColor;
     self.content.clipsToBounds = YES;
     self.content.autoresizingMask = UIViewAutoresizingFlexibleWidth |
         UIViewAutoresizingFlexibleHeight;
@@ -388,6 +393,10 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
     CGFloat maxHeight = CGRectGetHeight(area) * 0.6;
     CGFloat limit = aspect >= 1.0 ? MIN(maxWidth, maxHeight * aspect)
                                   : MIN(maxHeight, maxWidth / aspect);
+    // Floating video stays a tidy card, never huge, even pinched.
+    CGFloat cap = UIDevice.currentDevice.userInterfaceIdiom ==
+        UIUserInterfaceIdiomPad ? 360.0 : 280.0;
+    limit = MIN(limit, aspect >= 1.0 ? cap : cap / aspect);
     CGFloat minimum = MIN(150.0, limit);
     return MAX(minimum, MIN(size, limit));
 }
@@ -397,7 +406,7 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
     // not a floating square cover.
     if (self.audio) return CGSizeMake(CGRectGetWidth(area), 58.0);
     CGFloat base = self.baseSize > 0.0 ? self.baseSize :
-        (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? 340.0 : 220.0);
+        (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? 320.0 : 200.0);
     base = [self clampedSize:base inArea:area];
     CGFloat aspect = [self aspectRatio];
     if (aspect >= 1.0) return CGSizeMake(round(base), round(base / aspect));
@@ -421,7 +430,9 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
     self.card.center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
     self.content.frame = self.card.bounds;
     self.card.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:self.card.bounds
-                                                            cornerRadius:12.0].CGPath;
+                                                            cornerRadius:self.audio ? 12.0 : 16.0].CGPath;
+    self.content.layer.cornerRadius = self.audio ? 12.0 : 16.0;
+    self.content.layer.borderWidth = self.audio ? 0.0 : 0.5;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     self.shade.frame = self.content.bounds;
@@ -439,6 +450,16 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
     self.closeButton.hidden = audio;
     self.content.backgroundColor = audio
         ? [UIColor colorWithWhite:0.13 alpha:0.97] : UIColor.blackColor;
+    self.playButton.backgroundColor = audio ? UIColor.clearColor
+        : [UIColor colorWithWhite:0.0 alpha:0.45];
+    self.playButton.layer.masksToBounds = !audio;
+    self.closeButton.backgroundColor = audio ? UIColor.clearColor
+        : [UIColor colorWithWhite:0.0 alpha:0.45];
+    self.closeButton.layer.masksToBounds = !audio;
+    self.progressView.backgroundColor = audio ? UIColor.clearColor
+        : [UIColor colorWithWhite:1.0 alpha:0.25];
+    self.progressView.layer.cornerRadius = audio ? 0.0 : 1.5;
+    self.progressView.layer.masksToBounds = !audio;
     if (audio) {
         CGFloat cover = 44.0;
         self.artworkView.frame = CGRectMake(7.0, (height - cover) / 2.0, cover, cover);
@@ -461,9 +482,12 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
     } else {
         self.artworkView.frame = self.content.bounds;
         self.artworkView.layer.cornerRadius = 0.0;
-        self.closeButton.frame = CGRectMake(width - 38.0, 2.0, 36.0, 36.0);
-        self.playButton.frame = CGRectMake(2.0, height - 40.0, 38.0, 36.0);
-        self.progressView.frame = CGRectMake(0.0, height - 3.0, width, 3.0);
+        self.closeButton.frame = CGRectMake(width - 40.0, 8.0, 32.0, 32.0);
+        self.closeButton.layer.cornerRadius = 16.0;
+        self.playButton.frame = CGRectMake(8.0, height - 52.0, 40.0, 40.0);
+        self.playButton.layer.cornerRadius = 20.0;
+        self.progressView.frame = CGRectMake(10.0, height - 8.0,
+                                             width - 20.0, 3.0);
     }
     [self updateProgress];
 }
@@ -524,7 +548,7 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
     UIWindow *window = YTKACEGlobalWindow();
     NSURL *URL = YTKACEDownloadPlaybackSession.sharedSession.currentURL;
     if (window == nil || URL == nil) return CGRectNull;
-    self.audio = [URL.path containsString:@"/Downloads/Audio/"];
+    self.audio = YTKACEIsAudioOnlyURL(URL);
     CGRect area = [self allowedAreaInWindow:window];
     return [self frameForCorner:self.corner size:[self cardSizeInArea:area] area:area];
 }
@@ -712,7 +736,20 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
     UIWindow *window = YTKACEGlobalWindow();
     if (window == nil) return;
     [self placeCardInWindow:window];
-    self.audio = [URL.path containsString:@"/Downloads/Audio/"];
+    self.audio = YTKACEIsAudioOnlyURL(URL);
+    if (!self.audio && YTKACECachedMediaInfo(URL) == nil) {
+        // Audio-only file in a video container: re-check once its media
+        // info (no video track) has loaded, so it gets the thin bar.
+        __weak YTKACEGlobalDownloadMiniPlayer *weakSelf = self;
+        YTKACELoadMediaInfo(URL, ^(NSDictionary *info) {
+            YTKACEGlobalDownloadMiniPlayer *strongSelf = weakSelf;
+            if ([info[@"audio"] boolValue] &&
+                [YTKACEDownloadPlaybackSession.sharedSession.currentURL
+                    isEqual:URL]) {
+                [strongSelf refresh];
+            }
+        });
+    }
     self.artworkView.hidden = !self.audio;
     self.artworkView.image = self.audio ? YTKACEMediaArtworkImage(URL) : nil;
     if (self.audio) {
@@ -766,7 +803,7 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
     if (presenter == nil || YTKACEGlobalFullPlayerVisible()) {
         return;
     }
-    BOOL audio = [session.currentURL.path containsString:@"/Downloads/Audio/"];
+    BOOL audio = YTKACEIsAudioOnlyURL(session.currentURL);
     UIViewController *player = audio
         ? [[YTKACEAudioPlayerController alloc] initWithSession:session]
         : [[YTKACEDownloadPlayerController alloc] initWithSession:session];
