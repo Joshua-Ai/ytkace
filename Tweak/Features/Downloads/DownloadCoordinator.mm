@@ -201,6 +201,12 @@ void YTKACESetShortsNewFullscreen(UIView *container, BOOL fullscreen) {
 @property(nonatomic, strong) NSMutableDictionary<NSNumber *, YTKACEDownloadJob *> *jobs;
 @property(nonatomic, strong) NSMutableDictionary<NSString *, YTKACEDownloadJob *> *activeJobs;
 @property(nonatomic, strong) NSMutableDictionary<NSString *, YTKACEDownloadJob *> *retryableJobs;
+@property(nonatomic, copy, readwrite, nullable) NSString *lastEnqueuedIdentifier;
+// Job identifiers: launched, saved, cancelled, and what a retried one became.
+@property(nonatomic, strong) NSMutableSet<NSString *> *launchedJobs;
+@property(nonatomic, strong) NSMutableSet<NSString *> *savedJobs;
+@property(nonatomic, strong) NSMutableSet<NSString *> *cancelledJobs;
+@property(nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *retriedJobs;
 @property(nonatomic, weak) UIView *downloadSourceView;
 @property(nonatomic, strong, nullable) id externalResponse;
 @property(nonatomic, weak) UIView *externalSourceView;
@@ -322,6 +328,10 @@ void YTKACESaveVideoToPhotosFile(NSURL *url,
     if (self) {
         _jobs = [NSMutableDictionary dictionary];
         _activeJobs = [NSMutableDictionary dictionary];
+        _launchedJobs = [NSMutableSet set];
+        _savedJobs = [NSMutableSet set];
+        _cancelledJobs = [NSMutableSet set];
+        _retriedJobs = [NSMutableDictionary dictionary];
         NSURLSessionConfiguration *configuration =
             NSURLSessionConfiguration.defaultSessionConfiguration;
         configuration.timeoutIntervalForRequest = 30.0;
@@ -350,6 +360,7 @@ void YTKACESaveVideoToPhotosFile(NSURL *url,
         };
         YTKACEDownloadProgressView.sharedView.cancelHandler = ^(NSString *identifier) {
             YTKACEDownloadJob *job = weakSelf.activeJobs[identifier];
+            if (job != nil) [weakSelf noteJob:identifier in:weakSelf.cancelledJobs];
             if (job != nil && job.sabrTask == nil && job.task == nil && job.directTask == nil) {
                 job.cancelled = YES;
                 [YTKACEDownloadProgressView.sharedView finishJob:identifier
@@ -1273,14 +1284,7 @@ void YTKACESaveVideoToPhotosFile(NSURL *url,
 }
 
 - (BOOL)isStableVolumeOption:(YTKACEStreamOption *)option {
-    if (option.xtags.length == 0) return NO;
-    NSString *padded = [option.xtags stringByReplacingOccurrencesOfString:@"-" withString:@"+"];
-    padded = [padded stringByReplacingOccurrencesOfString:@"_" withString:@"/"];
-    while (padded.length % 4 != 0) padded = [padded stringByAppendingString:@"="];
-    NSData *data = [[NSData alloc] initWithBase64EncodedString:padded options:0];
-    NSString *text = data == nil ? nil :
-        [[NSString alloc] initWithData:data encoding:NSASCIIStringEncoding];
-    return [text containsString:@"drc"];
+    return [YTKACEStreamResolver isStableVolumeOption:option];
 }
 
 - (NSString *)sizeTextForOption:(YTKACEStreamOption *)option {
@@ -1322,6 +1326,37 @@ static YTKACEStreamOption *YTKACEPreferredAudio(NSArray<YTKACEStreamOption *> *o
         if (option.isDefaultAudio) return option;
     }
     return options.count == 1 ? options.firstObject : nil;
+}
+
+// With an Audio Quality set, each language gets one row; with Ask, all of them.
+static NSArray<YTKACEStreamOption *> *YTKACEOneAudioPerLanguage(NSArray<YTKACEStreamOption *> *options) {
+    NSMutableArray<NSString *> *order = [NSMutableArray array];
+    NSMutableDictionary<NSString *, NSMutableArray<YTKACEStreamOption *> *> *byLanguage = [NSMutableDictionary dictionary];
+    for (YTKACEStreamOption *option in options) {
+        NSString *key = option.languageLabel ?: @"";
+        if (byLanguage[key] == nil) {
+            byLanguage[key] = [NSMutableArray array];
+            [order addObject:key];
+        }
+        [byLanguage[key] addObject:option];
+    }
+    NSMutableArray<YTKACEStreamOption *> *picked = [NSMutableArray array];
+    for (NSString *key in order) {
+        YTKACEStreamOption *option = [YTKACEStreamResolver audioForQualitySettingInOptions:byLanguage[key]];
+        if (option != nil) [picked addObject:option];
+        else [picked addObjectsFromArray:byLanguage[key]];
+    }
+    return picked;
+}
+
+// YouTube's m4a formats by their usual names; the listed bitrate is a peak.
+static NSInteger YTKACEAudioKbps(YTKACEStreamOption *option) {
+    switch (option.itag) {
+        case 139: return 48;
+        case 140: return 128;
+        case 141: return 256;
+        default: return option.bitrate / 1000;
+    }
 }
 
 - (void)presentDirectVideoMenuForCategory:(NSString *)category {
@@ -1394,6 +1429,7 @@ static YTKACEStreamOption *YTKACEPreferredAudio(NSArray<YTKACEStreamOption *> *o
         return left.bitrate > right.bitrate ? NSOrderedAscending : NSOrderedDescending;
     }];
     __weak YTKACEDownloadCoordinator *weakSelf = self;
+    audios = [YTKACEOneAudioPerLanguage(audios) mutableCopy];
     YTKACEStreamOption *preferredAudio = YTKACEPreferredAudio(audios);
     if (preferredAudio != nil) {
         [self beginSABRDownloadVideo:videoOption audio:preferredAudio audioOnly:audioOnly category:category];
@@ -1515,6 +1551,8 @@ static YTKACEStreamOption *YTKACEPreferredAudio(NSArray<YTKACEStreamOption *> *o
         [self beginSABRDownloadVideo:videoOption audio:preferredAudio audioOnly:audioOnly category:category];
         return;
     }
+    options = YTKACEOneAudioPerLanguage(
+        [YTKACEStreamResolver allAudioOptionsFromPlayerResponse:self.playerResponse]);
     __weak YTKACEDownloadCoordinator *weakSelf = self;
     NSMutableArray *actions = [NSMutableArray array];
     for (YTKACEStreamOption *option in options) {
@@ -1522,8 +1560,8 @@ static YTKACEStreamOption *YTKACEPreferredAudio(NSArray<YTKACEStreamOption *> *o
             ? [NSByteCountFormatter stringFromByteCount:option.contentLength
                 countStyle:NSByteCountFormatterCountStyleFile] : YTKACELocalized(@"Unknown size");
         NSString *defaultText = option.isDefaultAudio ? YTKACELocalized(@" (Default)") : @"";
-        NSString *title = [NSString stringWithFormat:@"%@%@ · %@",
-            option.languageLabel, defaultText, size];
+        NSString *title = [NSString stringWithFormat:@"%@%@ · %ld kbps · %@",
+            option.languageLabel, defaultText, (long)YTKACEAudioKbps(option), size];
         [actions addObject:[self sheetAction:title icon:@"music.note"
             secondary:nil handler:^{
                 [weakSelf beginSABRDownloadVideo:videoOption
@@ -1585,6 +1623,7 @@ static YTKACEStreamOption *YTKACEPreferredAudio(NSArray<YTKACEStreamOption *> *o
     }
     YTKACEDownloadLog(job.identifier, @"destination photos=%d share=%d",
         job.savesToPhotos, job.sharesFile);
+    self.lastEnqueuedIdentifier = job.identifier;
     [self chooseCaptionsForJob:job then:^{
         [self launchJob:job];
     }];
@@ -1596,6 +1635,7 @@ static YTKACEStreamOption *YTKACEPreferredAudio(NSArray<YTKACEStreamOption *> *o
         if (self.retryableJobs.count >= 24) [self.retryableJobs removeAllObjects];
         self.retryableJobs[job.identifier] = job;
         self.activeJobs[job.identifier] = job;
+        [self noteJob:job.identifier in:self.launchedJobs];
         [YTKACEDownloadProgressView.sharedView beginJob:job.identifier
             title:job.title thumbnailURL:job.thumbnailURL];
         YTKACEDownloadLog(job.identifier,
@@ -1636,6 +1676,7 @@ static YTKACEStreamOption *YTKACEPreferredAudio(NSArray<YTKACEStreamOption *> *o
     job.captionURL = old.captionURL;
     job.captionLanguage = old.captionLanguage;
     YTKACEDownloadLog(job.identifier, @"retry of %@", identifier);
+    @synchronized (self.savedJobs) { self.retriedJobs[identifier] = job.identifier; }
     [self launchJob:job];
 }
 
@@ -1774,6 +1815,34 @@ static YTKACEStreamOption *YTKACEPreferredAudio(NSArray<YTKACEStreamOption *> *o
                            sourceView:sourceView actions:actions];
 }
 
+- (void)noteJob:(NSString *)identifier in:(NSMutableSet<NSString *> *)set {
+    @synchronized (self.savedJobs) { [set addObject:identifier]; }
+}
+
+- (NSString *)latestJob:(NSString *)identifier {
+    @synchronized (self.savedJobs) {
+        while (identifier != nil && self.retriedJobs[identifier] != nil) identifier = self.retriedJobs[identifier];
+    }
+    return identifier;
+}
+
+- (BOOL)jobWasSaved:(NSString *)identifier {
+    identifier = [self latestJob:identifier];
+    @synchronized (self.savedJobs) { return identifier != nil && [self.savedJobs containsObject:identifier]; }
+}
+
+- (BOOL)jobWasCancelled:(NSString *)identifier {
+    identifier = [self latestJob:identifier];
+    @synchronized (self.savedJobs) { return identifier != nil && [self.cancelledJobs containsObject:identifier]; }
+}
+
+- (BOOL)jobIsPending:(NSString *)identifier {
+    identifier = [self latestJob:identifier];
+    if (identifier == nil) return NO;
+    if (self.activeJobs[identifier] != nil) return YES;
+    @synchronized (self.savedJobs) { return ![self.launchedJobs containsObject:identifier]; }
+}
+
 - (NSUInteger)activeJobCount {
     return self.activeJobs.count;
 }
@@ -1835,12 +1904,13 @@ static YTKACEStreamOption *YTKACEPreferredAudio(NSArray<YTKACEStreamOption *> *o
     self.playerResponse = response;
     self.pendingSavesToPhotos = savesToPhotos;
     self.pendingSharesFile = sharesFile;
+    self.lastEnqueuedIdentifier = nil;
     [self beginSABRDownloadVideo:video audio:audio audioOnly:audioOnly
                         category:audioOnly ? @"Audio" : @"Video"];
     self.playerResponse = previousResponse;
     self.pendingSavesToPhotos = previousPhotos;
     self.pendingSharesFile = previousShare;
-    return YES;
+    return self.lastEnqueuedIdentifier != nil;
 }
 
 - (YTKACEStreamOption *)fallbackVideoForJob:(YTKACEDownloadJob *)job {
@@ -1940,7 +2010,17 @@ static YTKACEStreamOption *YTKACEPreferredAudio(NSArray<YTKACEStreamOption *> *o
     NSArray<YTKACEStreamOption *> *audios =
         [YTKACEStreamResolver audioOptionsFromPlayerResponse:job.playerResponse];
     YTKACEStreamOption *audio = nil;
+    // The same quality that was picked, if SABR has it.
+    for (YTKACEStreamOption *option in
+         [YTKACEStreamResolver allAudioOptionsFromPlayerResponse:job.playerResponse]) {
+        if (option.itag == job.audioOption.itag &&
+            [option.languageLabel isEqualToString:job.audioOption.languageLabel]) {
+            audio = option;
+            break;
+        }
+    }
     for (YTKACEStreamOption *option in audios) {
+        if (audio != nil) break;
         if ([option.languageLabel isEqualToString:job.audioOption.languageLabel]) {
             audio = option;
             break;
@@ -2254,6 +2334,7 @@ static YTKACEStreamOption *YTKACEPreferredAudio(NSArray<YTKACEStreamOption *> *o
         [self showAlertWithTitle:YTKACELocalized(@"Save failed")
             message:[self failureMessageForError:error job:job]];
     } else {
+        [self noteJob:job.identifier in:self.savedJobs];
         __weak YTKACEDownloadCoordinator *weakSelf = self;
         [self attachSubtitlesForJob:job destination:destination then:^{
             YTKACEDownloadCoordinator *strongSelf = weakSelf;
