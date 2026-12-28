@@ -15,16 +15,16 @@ jobs:
           /tmp/swift/usr/bin/swiftc --version
       - name: Fetch iPhoneOS SDK
         run: |
-          git clone --depth 1 https://github.com/theos/sdks.git /tmp/sdks
+          git clone --depth 1 https://github.com/xybp888/iOS-SDKs.git /tmp/sdks
           ls /tmp/sdks
-          ls /tmp/sdks/iPhoneOS16.5.sdk/usr/lib/swift 2>/dev/null | head
-          ls /tmp/sdks/iPhoneOS16.5.sdk/System/Library/Frameworks | grep -i -E 'widget|activity|swiftui'
+          ls /tmp/sdks/iPhoneOS*.sdk/usr/lib/swift 2>/dev/null | head
+          ls /tmp/sdks/iPhoneOS*.sdk/System/Library/Frameworks | grep -i -E 'widget|activity|swiftui'
       - name: Try cross-compile helper
         run: |
-          SDK=/tmp/sdks/iPhoneOS16.5.sdk
+          SDK=/tmp/sdks/iPhoneOS16.5.sdk; [ -d "$SDK" ] || SDK=$(ls -d /tmp/sdks/iPhoneOS16*.sdk | sort -V | tail -1); echo SDK=$SDK; ls "$SDK/usr/include/sys/cdefs.h"
           CLANG_INC=$(echo /tmp/swift/usr/lib/clang/*/include)
           ls "$CLANG_INC/stdarg.h"
-          cp "$CLANG_INC"/stdarg.h "$CLANG_INC"/stdbool.h "$CLANG_INC"/stddef.h /tmp/sdks/iPhoneOS16.5.sdk/usr/include/
+          cp "$CLANG_INC"/stdarg.h "$CLANG_INC"/stdbool.h "$CLANG_INC"/stddef.h $SDK/usr/include/
           /tmp/swift/usr/bin/swiftc -target arm64-apple-ios16.1 -sdk "$SDK" -resource-dir "$SDK/usr/lib/swift" -use-ld=lld -Xcc -I"$CLANG_INC" \
             -module-name YTKACELiveActivityShared -emit-library -O \
             -framework ActivityKit -framework Foundation \
@@ -33,10 +33,10 @@ jobs:
           file /tmp/YTKACELiveActivityHelper.dylib
       - name: Try cross-compile widget
         run: |
-          SDK=/tmp/sdks/iPhoneOS16.5.sdk
+          SDK=/tmp/sdks/iPhoneOS16.5.sdk; [ -d "$SDK" ] || SDK=$(ls -d /tmp/sdks/iPhoneOS16*.sdk | sort -V | tail -1); echo SDK=$SDK; ls "$SDK/usr/include/sys/cdefs.h"
           CLANG_INC=$(echo /tmp/swift/usr/lib/clang/*/include)
           ls "$CLANG_INC/stdarg.h"
-          cp "$CLANG_INC"/stdarg.h "$CLANG_INC"/stdbool.h "$CLANG_INC"/stddef.h /tmp/sdks/iPhoneOS16.5.sdk/usr/include/
+          cp "$CLANG_INC"/stdarg.h "$CLANG_INC"/stdbool.h "$CLANG_INC"/stddef.h $SDK/usr/include/
           mkdir -p /tmp/YTKACELiveActivity.appex
           cp LiveActivity/Info.plist /tmp/YTKACELiveActivity.appex/
           /tmp/swift/usr/bin/swiftc -target arm64-apple-ios16.1 -sdk "$SDK" -resource-dir "$SDK/usr/lib/swift" -use-ld=lld -Xcc -I"$CLANG_INC" \
