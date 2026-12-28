@@ -28,7 +28,7 @@ jobs:
           ls /tmp/sdks/iPhoneOS*.sdk/System/Library/Frameworks | grep -i -E 'widget|activity|swiftui'
       - name: Try cross-compile helper
         run: |
-          SDK=/tmp/sdks/iPhoneOS16.5.sdk; [ -d "$SDK" ] || SDK=$(ls -d /tmp/sdks/iPhoneOS16*.sdk | sort -V | tail -1); echo SDK=$SDK; ls "$SDK/usr/include/sys/cdefs.h"
+          SDK=/tmp/sdks/iPhoneOS16.5.sdk; [ -d "$SDK" ] || SDK=$(ls -d /tmp/sdks/iPhoneOS16*.sdk | sort -V | tail -1); echo SDK=$SDK
           CLANG_INC=$(echo /tmp/swift/usr/lib/clang/*/include)
           ls "$CLANG_INC/stdarg.h"
           mv /tmp/swift/usr/lib/swift/dispatch/module.modulemap /tmp/swift/usr/lib/swift/dispatch/module.modulemap.bak 2>/dev/null || true
@@ -43,7 +43,7 @@ jobs:
           file /tmp/YTKACELiveActivityHelper.dylib
       - name: Try cross-compile widget
         run: |
-          SDK=/tmp/sdks/iPhoneOS16.5.sdk; [ -d "$SDK" ] || SDK=$(ls -d /tmp/sdks/iPhoneOS16*.sdk | sort -V | tail -1); echo SDK=$SDK; ls "$SDK/usr/include/sys/cdefs.h"
+          SDK=/tmp/sdks/iPhoneOS16.5.sdk; [ -d "$SDK" ] || SDK=$(ls -d /tmp/sdks/iPhoneOS16*.sdk | sort -V | tail -1); echo SDK=$SDK
           CLANG_INC=$(echo /tmp/swift/usr/lib/clang/*/include)
           ls "$CLANG_INC/stdarg.h"
           mv /tmp/swift/usr/lib/swift/dispatch/module.modulemap /tmp/swift/usr/lib/swift/dispatch/module.modulemap.bak 2>/dev/null || true
