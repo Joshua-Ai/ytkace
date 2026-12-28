@@ -18,8 +18,8 @@ struct DownloadLiveActivity: Widget {
                         ? (context.state.success ? "checkmark.circle.fill" : "xmark.circle.fill")
                         : "arrow.down.circle.fill")
                     .font(.title2)
-                    .foregroundStyle(context.state.finished && !context.state.success
-                                     ? .red : .red)
+                    .foregroundStyle(context.state.finished && context.state.success
+                                     ? .green : .red)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(context.state.title)
                         .font(.subheadline.weight(.semibold))
