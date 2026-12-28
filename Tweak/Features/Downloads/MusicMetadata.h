@@ -17,7 +17,13 @@ NSDictionary<NSString *, NSString *> *_Nullable YTKACEStoredMusicMetadata(NSURL 
 void YTKACEStoreMusicMetadata(NSURL *fileURL,
                               NSDictionary<NSString *, NSString *> *metadata);
 
-// Display helpers with filename/channel fallbacks for older downloads.
+// One shared display metadata for every surface (Downloads list, mini bar,
+// full player, lock screen): stored/manual values first, gaps filled by
+// clean-parsing the filename + stored channel ("- Topic" removed), so old
+// downloads show the same title/artist everywhere.
+NSDictionary<NSString *, NSString *> *YTKACEDisplayMusicMetadata(NSURL *fileURL);
+// Posted (object = file URL) after manual metadata/cover edits.
+extern NSNotificationName const YTKACEMusicMetadataDidChangeNotification;
 NSString *YTKACEMusicTitleForURL(NSURL *fileURL);
 NSString *_Nullable YTKACEMusicArtistForURL(NSURL *fileURL);
 NSString *_Nullable YTKACEMusicAlbumForURL(NSURL *fileURL);
