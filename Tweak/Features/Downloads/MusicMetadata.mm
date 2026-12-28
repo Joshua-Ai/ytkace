@@ -13,6 +13,9 @@
 
 static const char *YTKACEMusicAttribute = "com.ytkace.music";
 
+NSNotificationName const YTKACEMusicMetadataDidChangeNotification =
+    @"YTKACEMusicMetadataDidChangeNotification";
+
 static NSObject *MusicMetadataBackfillLock(void) {
     static NSObject *lock;
     static dispatch_once_t onceToken;
@@ -111,25 +114,40 @@ void YTKACEStoreMusicMetadata(NSURL *fileURL,
                                     data.bytes, data.length, 0, 0);
 }
 
+NSDictionary<NSString *, NSString *> *YTKACEDisplayMusicMetadata(NSURL *fileURL) {
+    NSDictionary *stored = YTKACEStoredMusicMetadata(fileURL);
+    NSString *rawTitle = stored[@"title"] ?:
+        (fileURL.lastPathComponent.stringByDeletingPathExtension ?: @"");
+    NSDictionary *parsed = YTKACECleanMusicMetadata(
+        rawTitle, YTKACEStoredChannelName(fileURL));
+    NSMutableDictionary *display = [NSMutableDictionary dictionary];
+    // Clean-parsed title wins when parsing changed it (split "Artist - Title"
+    // or stripped decorations); otherwise the stored/manual title stands.
+    NSString *title = parsed[@"title"] ?: rawTitle;
+    if (title.length != 0) display[@"title"] = title;
+    NSString *artist = stored[@"artist"];
+    if (parsed[@"artist"] != nil &&
+        ![parsed[@"title"] isEqualToString:rawTitle]) {
+        // Filename named the real artist; stored artist may just be the
+        // uploading channel (e.g. Jhol / desibeats).
+        artist = parsed[@"artist"];
+    }
+    if (artist.length == 0) artist = parsed[@"artist"];
+    if (artist.length != 0) display[@"artist"] = artist;
+    if (stored[@"album"] != nil) display[@"album"] = stored[@"album"];
+    return display;
+}
+
 NSString *YTKACEMusicTitleForURL(NSURL *fileURL) {
-    NSString *title = YTKACEStoredMusicMetadata(fileURL)[@"title"];
-    if (title.length != 0) return title;
-    return fileURL.lastPathComponent.stringByDeletingPathExtension ?: @"";
+    return YTKACEDisplayMusicMetadata(fileURL)[@"title"] ?: @"";
 }
 
 NSString *YTKACEMusicArtistForURL(NSURL *fileURL) {
-    NSString *artist = YTKACEStoredMusicMetadata(fileURL)[@"artist"];
-    if (artist.length != 0) return artist;
-    NSString *channel = YTKACEStoredChannelName(fileURL);
-    if ([channel.lowercaseString hasSuffix:@"- topic"]) {
-        channel = [[channel substringToIndex:channel.length - 7]
-            stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-    }
-    return channel.length != 0 ? channel : nil;
+    return YTKACEDisplayMusicMetadata(fileURL)[@"artist"];
 }
 
 NSString *YTKACEMusicAlbumForURL(NSURL *fileURL) {
-    return YTKACEStoredMusicMetadata(fileURL)[@"album"];
+    return YTKACEDisplayMusicMetadata(fileURL)[@"album"];
 }
 
 static NSData *YTKACESquareJPEG(NSData *data) {
@@ -504,6 +522,9 @@ static void YTKACEApplyManualCover(NSURL *fileURL, NSData *artwork,
     YTKACEStoreMusicMetadata(fileURL, metadata);
     YTKACEInvalidateMediaInfo(fileURL);
     [NSNotificationCenter.defaultCenter
+        postNotificationName:YTKACEMusicMetadataDidChangeNotification
+                      object:fileURL];
+    [NSNotificationCenter.defaultCenter
         postNotificationName:@"YTKACEDownloadLibraryChanged" object:nil];
     if (completion != nil) completion();
 }
@@ -578,6 +599,9 @@ void YTKACEPresentMusicMetadataEditor(UIViewController *presenter,
             }
             YTKACEStoreMusicMetadata(fileURL, metadata);
             YTKACEInvalidateMediaInfo(fileURL);
+            [NSNotificationCenter.defaultCenter
+                postNotificationName:YTKACEMusicMetadataDidChangeNotification
+                              object:fileURL];
             [NSNotificationCenter.defaultCenter
                 postNotificationName:@"YTKACEDownloadLibraryChanged" object:nil];
             if (completion != nil) completion();
