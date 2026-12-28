@@ -1,4 +1,4 @@
-# YTKACE Music
+# YTKACE Enhanced
 
 A music-friendly fork of [YTKACE](https://github.com/itzzace/ytkace) by **itzzace** — all credit for the original tweak goes to its makers. This fork keeps everything upstream does (ad blocking, SponsorBlock, background play, Liquid Glass, downloads, queue and more) and makes the Downloads section work like a proper music library, so one sideloaded app covers both YouTube and your songs.
 
@@ -10,11 +10,11 @@ Add this source once, then updates arrive in place:
 https://raw.githubusercontent.com/Joshua-Ai/ytkace/main/store.json
 ```
 
-SideStore → Sources → + → paste the link → install **YTKACE Music**. Requires iOS 17 or newer. Every release is also on the [Releases page](https://github.com/Joshua-Ai/ytkace/releases) with its IPA and changelog.
+SideStore → Sources → + → paste the link → install **YTKACE Enhanced**. Requires iOS 17 or newer. Every release is also on the [Releases page](https://github.com/Joshua-Ai/ytkace/releases) with its IPA and changelog.
 
 > Note: the optional "Open in YTKACE" Safari extension from upstream is omitted in these builds. Everything else is included, and your existing downloads are kept across updates.
 
-## Music features added in this fork
+## Enhanced music features
 
 - **Real album covers** — square YouTube Music artwork for new and older downloads (iTunes fallback), replacing video thumbnails automatically
 - **Clean song info** — tidy title and artist, "- Topic" removed, long-press any song to edit title/artist/album or change its cover
@@ -27,17 +27,9 @@ SideStore → Sources → + → paste the link → install **YTKACE Music**. Req
 - **Queue restore** — queue, song and position come back after the app closes or re-signs
 - **Lock screen** — cover, title and artist, with progress that resets immediately on replay
 
-## Upstream
+## Upstream YTKACE features
 
-This is a fork of [itzzace/ytkace](https://github.com/itzzace/ytkace). Upstream releases are merged in regularly, keeping the music changes on top. For the original project, its features and its community, see the upstream repo and [Telegram](https://t.me/ytkace).
-
----
-
-# YTKACE
-
-An open-source YouTube enhancement for iOS.
-
-News, test builds and giveaways: [Telegram](https://t.me/ytkace)
+Everything from upstream YTKACE by itzzace is included:
 
 ## Features
 
@@ -64,103 +56,20 @@ News, test builds and giveaways: [Telegram](https://t.me/ytkace)
 | Library | Downloaded video, Shorts and audio players with resume support |
 | Settings | Quick Setup on first launch, searchable settings, 17 languages and a native YouTube settings section |
 
+
 ## Compatibility
 
-- **iOS:** 15.0 and newer (tweak packages); the prebuilt IPAs follow their YouTube base
+- **iOS:** 17.0 and newer (YouTube 21.51.1 base)
 - **Architecture:** arm64
-- **YTKACE:** 1.3.1
 
-YouTube 21.51.1 requires iOS 17, so two IPAs are published:
+## Upstream
 
-| IPA | YouTube base | iOS |
-| --- | --- | --- |
-| `YTKACE_1.3.1_YouTube_iOS16_21.33.6.ipa` | 21.33.6 | 16.0 and newer |
-| `YTKACE_1.3.1_YouTube_21.51.1.ipa` | 21.51.1 | 17.0 and newer |
-
-Pick the 21.51.1 build unless you are on iOS 16. Either one installs with TrollStore or a developer-certificate sideloader.
-
-Need a certificate? [FlareStore](https://flarestore.vip/p/ytkace)
-
-## Install
-
-**Jailbroken.** Add the repository in Sileo, Zebra or Cydia:
-
-```
-https://itzzace.github.io/ytkace/
-```
-
-Rootless and roothide packages are both published. The repository page also has an
-[Add to Sileo](https://itzzace.github.io/ytkace/) button.
-
-**Sideloaded.** Download the IPA for your iOS version from the [latest release](https://github.com/itzzace/ytkace/releases/latest) and install it with TrollStore, AltStore, SideStore or LiveContainer.
-
-**Open in YTKACE.** Sideloaded IPAs include a Safari extension that opens YouTube links in the app. Go to Settings → Apps → Safari → Extensions → Open in YTKACE (Settings → Safari on older iOS versions). Turn it on, set YouTube website access to **Allow**, then reload any open YouTube tabs.
-
-## Build
-
-Fork the repository, enable Actions, open the **IPA** workflow and provide a direct link to a decrypted YouTube IPA you are legally allowed to use. The completed workflow provides the injected IPA as an artifact. The **Deb** workflow builds the tweak package.
-
-To build both IPAs in one run, fill in the second URL field as well: the workflow takes an iOS 16 base (21.33.6) and an optional iOS 17+ base (21.51.1), and uploads them as separate artifacts. Leaving the second field empty builds a single IPA.
+This is a fork of [itzzace/ytkace](https://github.com/itzzace/ytkace). Upstream releases are merged in regularly, keeping the Enhanced changes on top. For the original project, its features and its community, see the upstream repo and [Telegram](https://t.me/ytkace).
 
 ## Settings
 
 Open the YTKACE tab and tap the gear, or open YouTube Settings and choose YTKACE.
 Both pages carry the same options, and the YouTube Settings section has a search bar.
-
-## Screenshots
-
-<p align="center">
-  <img src="screenshots/framed/settings.png" width="220" alt="YTKACE settings">
-  <img src="screenshots/framed/video-download-menu.png" width="220" alt="Video download menu">
-  <img src="screenshots/framed/audio-player.png" width="220" alt="Audio player">
-</p>
-
-<p align="center">
-  <sub>Settings · Downloads · Audio Player</sub>
-</p>
-
-<p align="center">
-  <img src="screenshots/framed/glass-menu.png" width="220" alt="Liquid Glass menu">
-  <img src="screenshots/framed/glass-quality-sheet.png" width="220" alt="Liquid Glass quality sheet">
-  <img src="screenshots/framed/glass-download.png" width="220" alt="Liquid Glass download progress">
-</p>
-
-<p align="center">
-  <sub>Liquid Glass · Menus · Sheets · Tab Bar</sub>
-</p>
-
-<details>
-  <summary>More screenshots</summary>
-  <br>
-  <p align="center">
-    <img src="screenshots/framed/shorts-download-menu.png" width="190" alt="Shorts download menu">
-    <img src="screenshots/framed/tab-editor.png" width="190" alt="Tab editor">
-    <img src="screenshots/framed/download-progress.png" width="190" alt="Download progress">
-  </p>
-  <p align="center">
-    <img src="screenshots/framed/download-library.png" width="190" alt="Download library">
-    <img src="screenshots/framed/video-player.png" width="190" alt="Downloaded video player">
-    <img src="screenshots/framed/player-settings.png" width="190" alt="Player settings">
-  </p>
-  <p align="center">
-    <img src="screenshots/framed/sponsorblock-settings.png" width="190" alt="SponsorBlock settings">
-    <img src="screenshots/framed/audio-queue.png" width="190" alt="Audio queue">
-  </p>
-  <p align="center">
-    <img src="screenshots/framed/playlist-download.png" width="190" alt="Playlist download menu">
-    <img src="screenshots/framed/playlist-select.png" width="190" alt="Choosing videos from a playlist">
-    <img src="screenshots/framed/playlist-downloading.png" width="190" alt="Playlist downloading">
-  </p>
-  <p align="center">
-    <img src="screenshots/framed/library-playlists.png" width="190" alt="Downloaded playlists in the library">
-    <img src="screenshots/framed/playlist-queue.png" width="190" alt="Queue while playing a downloaded playlist">
-  </p>
-  <p align="center">
-    <img src="screenshots/framed/glass-settings.png" width="190" alt="Liquid Glass settings">
-    <img src="screenshots/framed/glass-share-sheet.png" width="190" alt="Liquid Glass share sheet">
-    <img src="screenshots/framed/glass-home.png" width="190" alt="Liquid Glass tab bar">
-  </p>
-</details>
 
 ## Privacy
 
@@ -187,13 +96,6 @@ surrounding style. Two things worth knowing:
   other 14 languages can follow separately.
 
 Build instructions are above.
-
-## Donate
-
-If YTKACE is useful to you, you can support it on [Ko-fi](https://ko-fi.com/itzzace) or with crypto:
-
-- **BTC:** `bc1q6ahl2mghgq34r3w26yhwevsza0vl8436gugxke`
-- **LTC:** `LYQ2ivZ52d2zAsm896MwWEkPEi15WwprS4`
 
 ## License
 
