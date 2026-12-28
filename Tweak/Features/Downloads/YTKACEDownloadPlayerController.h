@@ -54,8 +54,15 @@ extern NSNotificationName const YTKACELibraryFullPlayerWillHideNotification;
 - (void)skipSegment:(NSDictionary<NSString *, id> *)segment;
 - (void)seekToTime:(NSTimeInterval)seconds;
 - (void)saveQueueState;
+// Re-publish lock-screen info from current shared display metadata.
+- (void)refreshNowPlayingInfo;
 
 @end
+
+// YES when a download song is meant to be playing and the given Now Playing
+// info is not that song's (nil clear or YouTube's own info): callers must
+// not let it replace/clear the download session's lock-screen player.
+BOOL YTKACEDownloadNowPlayingGuard(NSDictionary *_Nullable info);
 
 @interface YTKACELibraryPiP : NSObject
 
