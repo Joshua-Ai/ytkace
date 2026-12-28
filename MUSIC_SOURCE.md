@@ -41,5 +41,4 @@ Fixes
 • <plain-English fix>
 ```
 Only include sections that apply (New / Fixes / Improvements), only this update's changes.
-
-Screenshots: `store.json` app entry carries `screenshots` (imageURL/width/height) and `screenshotURLs` pointing at `screenshots/enhanced/*-v4.png` on `main`. Preserve both fields when updating the version entry for a release; do not drop them.
+- SideStore screenshots are the 4 `-v5.png` files in `screenshots/enhanced/` (music-downloads, synced-lyrics, settings, playlist-tools; romanised-lyrics removed, first pic bottom tab bar cropped). Preserve `screenshots`/`screenshotURLs` v5 fields when updating the version entry.
