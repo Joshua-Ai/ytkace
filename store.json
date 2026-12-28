@@ -17,6 +17,15 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "21.51.22",
+          "buildVersion": "21.51.22",
+          "date": "2026-12-28T11:45:13Z",
+          "localizedDescription": "Enhanced version v1.21\n\nFixes\n• Lock screen now shows the same clean song name and artist as in the app\n• Locking your phone no longer kills the song or removes it from the lock screen player\n• Editing a song's name or cover updates the lock screen straight away",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.21.0/YTKACE-music-ios17.ipa",
+          "size": 145791782,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "21.51.21",
           "buildVersion": "21.51.21",
           "date": "2026-12-28T02:21:50Z",
