@@ -29,7 +29,8 @@ struct DownloadLiveActivity: Widget {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     ProgressView(value: context.state.progress)
-                        .tint(.red)
+                        .tint(context.state.finished && context.state.success
+                              ? .green : .red)
                 }
                 Text("\(Int(context.state.progress * 100))%")
                     .font(.caption.weight(.semibold))
@@ -41,8 +42,11 @@ struct DownloadLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: "arrow.down.circle.fill")
-                        .foregroundStyle(.red)
+                    Image(systemName: context.state.finished
+                            ? (context.state.success ? "checkmark.circle.fill" : "xmark.circle.fill")
+                            : "arrow.down.circle.fill")
+                        .foregroundStyle(context.state.finished && context.state.success
+                                         ? .green : .red)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     Text(context.state.title).lineLimit(1)
@@ -52,17 +56,25 @@ struct DownloadLiveActivity: Widget {
                         .monospacedDigit()
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    ProgressView(value: context.state.progress).tint(.red)
+                    ProgressView(value: context.state.progress)
+                        .tint(context.state.finished && context.state.success
+                              ? .green : .red)
                 }
             } compactLeading: {
-                Image(systemName: "arrow.down.circle.fill")
-                    .foregroundStyle(.red)
+                Image(systemName: context.state.finished
+                        ? (context.state.success ? "checkmark.circle.fill" : "xmark.circle.fill")
+                        : "arrow.down.circle.fill")
+                    .foregroundStyle(context.state.finished && context.state.success
+                                     ? .green : .red)
             } compactTrailing: {
                 Text("\(Int(context.state.progress * 100))%")
                     .monospacedDigit()
             } minimal: {
-                Image(systemName: "arrow.down.circle.fill")
-                    .foregroundStyle(.red)
+                Image(systemName: context.state.finished
+                        ? (context.state.success ? "checkmark.circle.fill" : "xmark.circle.fill")
+                        : "arrow.down.circle.fill")
+                    .foregroundStyle(context.state.finished && context.state.success
+                                     ? .green : .red)
             }
         }
     }

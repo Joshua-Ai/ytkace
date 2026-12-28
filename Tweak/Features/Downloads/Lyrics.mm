@@ -9,11 +9,17 @@ static double YTKACELyricsSafeDouble(id value) {
         ? [value doubleValue] : 0.0;
 }
 
+static NSString *YTKACELyricsNormalize(NSString *value);
+
 static NSString *YTKACELyricsCacheKey(NSString *title, NSString *artist,
+                                      NSString *album,
                                       NSTimeInterval duration) {
-    NSString *raw = [NSString stringWithFormat:@"v3|%@|%@|%ld",
-        YTKACELyricsSafeString(title).lowercaseString, YTKACELyricsSafeString(artist).lowercaseString,
-        (long)llround(duration)];
+    // v4: album is part of identity (same title/artist on two albums can
+    // have different lyrics) and fields are normalised, so casing,
+    // diacritics and spacing variants share one entry.
+    NSString *raw = [NSString stringWithFormat:@"v4|%@|%@|%@|%ld",
+        YTKACELyricsNormalize(title), YTKACELyricsNormalize(artist),
+        YTKACELyricsNormalize(album), (long)llround(duration)];
     NSData *data = [raw dataUsingEncoding:NSUTF8StringEncoding];
     unsigned char digest[CC_SHA256_DIGEST_LENGTH];
     CC_SHA256(data.bytes, (CC_LONG)data.length, digest);
@@ -44,8 +50,13 @@ static NSDictionary *YTKACELyricsFromRecord(NSDictionary *record) {
     return result.count != 0 ? result : nil;
 }
 
-static void YTKACELyricsRequest(NSURL *URL, void (^completion)(id _Nullable json)) {
-    if (URL == nil) { completion(nil); return; }
+// definitive=YES only when the server gave a real answer (200 with valid
+// JSON, or 404 = no such record). Transport errors, timeouts, 429 and 5xx
+// are transient and must never be negative-cached.
+static void YTKACELyricsRequest(NSURL *URL,
+                                void (^completion)(id _Nullable json,
+                                                   BOOL definitive)) {
+    if (URL == nil) { completion(nil, NO); return; }
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:URL
         cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:15.0];
     [request setValue:@"YTKACE-Music/1.1 (https://github.com/Joshua-Ai/ytkace)"
@@ -54,10 +65,14 @@ static void YTKACELyricsRequest(NSURL *URL, void (^completion)(id _Nullable json
         completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
             id json = nil;
             NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? [(NSHTTPURLResponse *)response statusCode] : 0;
-            if (error == nil && data.length != 0 && status == 200) {
+            BOOL definitive = NO;
+            if (error == nil && status == 404) {
+                definitive = YES;
+            } else if (error == nil && data.length != 0 && status == 200) {
                 json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                definitive = json != nil;
             }
-            completion(json);
+            completion(json, definitive);
         }] resume];
 }
 
@@ -89,7 +104,22 @@ static NSString *YTKACELyricsNormalize(NSString *value) {
         options:0 error:nil];
     result = [punct stringByReplacingMatchesInString:result options:0
         range:NSMakeRange(0, result.length) withTemplate:@" "];
-    return [result stringByTrimmingCharactersInSet:
+    // Collapse runs of whitespace left by punctuation removal.
+    NSRegularExpression *spaces = [NSRegularExpression
+        regularExpressionWithPattern:@"\\s+" options:0 error:nil];
+    result = [spaces stringByReplacingMatchesInString:result options:0
+        range:NSMakeRange(0, result.length) withTemplate:@" "];
+    // Strip Latin combining diacritics (é -> e) so accented and plain
+    // spellings match. Only U+0300-U+036F: Indic vowel signs live in
+    // their own blocks and must survive.
+    NSString *decomposed = [result decomposedStringWithCanonicalMapping];
+    NSMutableString *folded = [NSMutableString stringWithCapacity:decomposed.length];
+    for (NSUInteger i = 0; i < decomposed.length; i++) {
+        unichar c = [decomposed characterAtIndex:i];
+        if (c >= 0x0300 && c <= 0x036F) continue;
+        [folded appendString:[NSString stringWithCharacters:&c length:1]];
+    }
+    return [folded stringByTrimmingCharactersInSet:
         NSCharacterSet.whitespaceCharacterSet];
 }
 
@@ -149,10 +179,27 @@ static NSArray<NSDictionary *> *YTKACELyricsCandidates(NSString *title, NSString
     return candidates;
 }
 
+// Partial matches must align to whole words ("love" in "glove" is not a
+// match) and cover a reasonable share of the longer string.
+static BOOL YTKACELyricsWordBoundaryContains(NSString *haystack,
+                                             NSString *needle) {
+    if (haystack.length == 0 || needle.length == 0) return NO;
+    NSString *paddedHay = [NSString stringWithFormat:@" %@ ", haystack];
+    NSString *paddedNeedle = [NSString stringWithFormat:@" %@ ", needle];
+    if (![paddedHay containsString:paddedNeedle]) return NO;
+    double ratio = (double)MIN(haystack.length, needle.length) /
+                   (double)MAX(haystack.length, needle.length);
+    return ratio >= 0.4;
+}
+
 static double YTKACELyricsMatchScore(NSDictionary *record, NSArray *candidates,
+                                     NSString *knownArtist, NSString *album,
                                      NSTimeInterval duration) {
     NSString *recordTitle = YTKACELyricsNormalize(record[@"trackName"]);
     NSString *recordArtist = YTKACELyricsNormalize(record[@"artistName"]);
+    NSString *recordAlbum = YTKACELyricsNormalize(record[@"albumName"]);
+    NSString *wantedAlbum = YTKACELyricsNormalize(album);
+    NSString *known = YTKACELyricsNormalize(knownArtist);
     double best = DBL_MAX;
     for (NSDictionary *candidate in candidates) {
         NSString *title = YTKACELyricsNormalize(candidate[@"title"]);
@@ -160,14 +207,24 @@ static double YTKACELyricsMatchScore(NSDictionary *record, NSArray *candidates,
         if (title.length == 0 || recordTitle.length == 0) continue;
         double score;
         if ([recordTitle isEqualToString:title]) score = 0.0;
-        else if ([recordTitle containsString:title] ||
-                 [title containsString:recordTitle]) score = 8.0;
+        else if (YTKACELyricsWordBoundaryContains(recordTitle, title) ||
+                 YTKACELyricsWordBoundaryContains(title, recordTitle)) score = 8.0;
         else continue;
-        if (artist.length != 0 && recordArtist.length != 0) {
-            if ([recordArtist isEqualToString:artist]) score += 0.0;
-            else if ([recordArtist containsString:artist] ||
-                     [artist containsString:recordArtist]) score += 4.0;
+        // An empty-artist candidate must not erase a known artist: score
+        // it against the known artist instead of skipping the penalty.
+        NSString *effectiveArtist = artist.length != 0 ? artist : known;
+        if (effectiveArtist.length != 0) {
+            if (recordArtist.length == 0) score += 6.0;
+            else if ([recordArtist isEqualToString:effectiveArtist]) score += 0.0;
+            else if (YTKACELyricsWordBoundaryContains(recordArtist, effectiveArtist) ||
+                     YTKACELyricsWordBoundaryContains(effectiveArtist, recordArtist)) score += 4.0;
             else score += 18.0;
+        }
+        if (wantedAlbum.length != 0 && recordAlbum.length != 0 &&
+            ![recordAlbum isEqualToString:wantedAlbum] &&
+            !YTKACELyricsWordBoundaryContains(recordAlbum, wantedAlbum) &&
+            !YTKACELyricsWordBoundaryContains(wantedAlbum, recordAlbum)) {
+            score += 12.0;
         }
         double recordDuration = YTKACELyricsSafeDouble(record[@"duration"]);
         if (duration > 0.0 && recordDuration > 0.0) {
@@ -192,7 +249,7 @@ void YTKACEFetchLyrics(NSString *title, NSString *artist, NSString *album,
     };
     if (title.length == 0) { finish(nil); return; }
 
-    NSString *key = YTKACELyricsCacheKey(title, artist, duration);
+    NSString *key = YTKACELyricsCacheKey(title, artist, album, duration);
     NSURL *cacheURL = YTKACELyricsCacheURL(key);
     NSData *cached = [NSData dataWithContentsOfURL:cacheURL];
     if (cached.length != 0) {
@@ -212,28 +269,37 @@ void YTKACEFetchLyrics(NSString *title, NSString *artist, NSString *album,
         }
     }
 
+    __block BOOL sawDefinitive = NO;
+    __block BOOL sawTransient = NO;
     void (^storeAndFinish)(NSDictionary *) = ^(NSDictionary *lyrics) {
-        NSDictionary *entry = @{
-            @"fetchedAt": @(NSDate.date.timeIntervalSince1970),
-            @"lyrics": lyrics ?: @{},
-        };
-        NSData *data = [NSJSONSerialization dataWithJSONObject:entry options:0 error:nil];
-        [data writeToURL:cacheURL atomically:YES];
+        // Cache hits always; cache a miss only when the server
+        // definitively said no-match and nothing failed transiently.
+        if (lyrics != nil || (sawDefinitive && !sawTransient)) {
+            NSDictionary *entry = @{
+                @"fetchedAt": @(NSDate.date.timeIntervalSince1970),
+                @"lyrics": lyrics ?: @{},
+            };
+            NSData *data = [NSJSONSerialization dataWithJSONObject:entry options:0 error:nil];
+            [data writeToURL:cacheURL atomically:YES];
+        }
         finish(lyrics);
     };
 
     NSArray<NSDictionary *> *candidates = YTKACELyricsCandidates(title, artist);
+    if (candidates.count == 0) { finish(nil); return; }
     __block NSDictionary *bestLyrics = nil;
     __block double bestScore = DBL_MAX;
     __block BOOL searchFinished = NO;
-    void (^consider)(id) = ^(id json) {
+    void (^consider)(id, BOOL) = ^(id json, BOOL definitive) {
+        if (definitive) sawDefinitive = YES; else sawTransient = YES;
         NSArray *records = [json isKindOfClass:NSArray.class] ? json
             : ([json isKindOfClass:NSDictionary.class] ? @[json] : @[]);
         for (id record in records) {
             if (![record isKindOfClass:NSDictionary.class]) continue;
             NSDictionary *lyrics = YTKACELyricsFromRecord(record);
             if (lyrics == nil) continue;
-            double score = YTKACELyricsMatchScore(record, candidates, duration);
+            double score = YTKACELyricsMatchScore(record, candidates, artist,
+                                                  album, duration);
             if (score == DBL_MAX) continue;
             if (lyrics[@"synced"] == nil) score += 5.0;
             if (score < bestScore) { bestScore = score; bestLyrics = lyrics; }
@@ -263,12 +329,18 @@ void YTKACEFetchLyrics(NSString *title, NSString *artist, NSString *album,
             return;
         }
         if (index >= candidates.count) {
+            // Already have an acceptable match; a free-text q search can
+            // only risk replacing it with a weaker guess.
+            if (bestLyrics != nil && bestScore <= 45.0) {
+                finishSearch();
+                return;
+            }
             NSDictionary *first = candidates.firstObject;
             NSString *query = [NSString stringWithFormat:@"%@ %@",
                 first[@"artist"] ?: @"", first[@"title"] ?: @""];
             NSURL *URL = YTKACELRCLIBURL(@"search", @{@"q": query});
-            YTKACELyricsRequest(URL, ^(id json) {
-                consider(json);
+            YTKACELyricsRequest(URL, ^(id json, BOOL definitive) {
+                consider(json, definitive);
                 finishSearch();
             });
             return;
@@ -278,8 +350,8 @@ void YTKACEFetchLyrics(NSString *title, NSString *artist, NSString *album,
             @"track_name": candidate[@"title"] ?: @"",
             @"artist_name": candidate[@"artist"] ?: @"",
         });
-        YTKACELyricsRequest(URL, ^(id json) {
-            consider(json);
+        YTKACELyricsRequest(URL, ^(id json, BOOL definitive) {
+            consider(json, definitive);
             void (^next)(NSUInteger) = [candidateHolder[@"block"] copy];
             if (next != nil) next(index + 1);
         });
@@ -294,9 +366,11 @@ void YTKACEFetchLyrics(NSString *title, NSString *artist, NSString *album,
             @"album_name": album ?: @"",
             @"duration": [NSString stringWithFormat:@"%ld", (long)llround(duration)],
         });
-        YTKACELyricsRequest(URL, ^(id json) {
-            consider(json);
-            if (bestLyrics != nil && bestScore <= 12.0) finishSearch();
+        YTKACELyricsRequest(URL, ^(id json, BOOL definitive) {
+            consider(json, definitive);
+            // Early exit only on a confident SYNCED match; a plain-only
+            // exact hit still deserves the search for synced lines.
+            if (bestLyrics[@"synced"] != nil && bestScore <= 12.0) finishSearch();
             else search();
         });
     } else {

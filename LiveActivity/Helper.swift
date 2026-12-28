@@ -8,6 +8,26 @@ import Foundation
 private var currentActivity: Activity<DownloadActivityAttributes>?
 private let lock = NSLock()
 
+// After an app restart ActivityKit may still hold an activity this
+// process never created. Adopt the first and end any extras so updates
+// land on the visible activity instead of spawning duplicates.
+@available(iOS 16.1, *)
+private func reconciledActivity() -> Activity<DownloadActivityAttributes>? {
+    lock.lock()
+    let held = currentActivity
+    lock.unlock()
+    if let held { return held }
+    let existing = Activity<DownloadActivityAttributes>.activities
+    guard let first = existing.first else { return nil }
+    lock.lock()
+    currentActivity = first
+    lock.unlock()
+    for extra in existing.dropFirst() {
+        Task { await extra.end(dismissalPolicy: .immediate) }
+    }
+    return first
+}
+
 private func makeState(_ title: UnsafePointer<CChar>?,
                        _ stage: UnsafePointer<CChar>?,
                        _ progress: Double,
@@ -27,10 +47,7 @@ public func YTKACELiveActivityStartOrUpdate(_ title: UnsafePointer<CChar>?,
                                             _ progress: Double) {
     guard #available(iOS 16.1, *) else { return }
     let state = makeState(title, stage, progress, finished: false, success: false)
-    lock.lock()
-    let existing = currentActivity
-    lock.unlock()
-    if let existing {
+    if let existing = reconciledActivity() {
         Task { await existing.update(using: state) }
         return
     }
@@ -56,8 +73,8 @@ public func YTKACELiveActivityFinish(_ title: UnsafePointer<CChar>?,
     guard #available(iOS 16.1, *) else { return }
     let state = makeState(title, stage, success ? 1 : 0,
                           finished: true, success: success)
+    let existing = reconciledActivity()
     lock.lock()
-    let existing = currentActivity
     currentActivity = nil
     lock.unlock()
     guard let existing else { return }

@@ -36,6 +36,10 @@ extern NSNotificationName const YTKACELibraryFullPlayerWillHideNotification;
 @property(nonatomic, assign) BOOL shuffleEnabled;
 - (void)cycleRepeatMode;
 @property(nonatomic, assign) BOOL pauseAtEnd;
+// Sleep timer lives on the session, not a player screen, so minimising
+// or switching screens never cancels it. 0 = off.
+@property(nonatomic, assign, readonly) NSInteger sleepMinutes;
+- (void)setSleepMinutes:(NSInteger)minutes;
 @property(nonatomic, assign) float playbackRate;
 @property(nonatomic, copy, readonly) NSArray<NSDictionary<NSString *, id> *> *sponsorSegments;
 @property(nonatomic, copy, readonly, nullable) NSDictionary<NSString *, id> *promptedSegment;

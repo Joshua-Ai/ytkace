@@ -370,6 +370,19 @@ static void YTKACERunPlaylistItem(YTKACEPlaylistRun *run, NSUInteger index) {
     }
     NSDictionary *item = run.queue[index];
     NSString *videoID = item[@"videoId"];
+    // Re-check the library right before enqueueing: the song may have
+    // been downloaded (or finished from an earlier round) since the
+    // queue was built.
+    {
+        YTKACEDownloadPlaylistStore *store =
+            YTKACEDownloadPlaylistStore.sharedStore;
+        NSString *key = [store keyForVideoID:videoID audioOnly:run.audioOnly];
+        if ([store libraryFilesByKey][key] != nil) {
+            run.saved += 1;
+            YTKACERunPlaylistItem(run, index + 1);
+            return;
+        }
+    }
     if (run.round > 0) {
         // The user may have retried it from its card in the meantime.
         YTKACEDownloadCoordinator *coordinator = YTKACEDownloadCoordinator.sharedCoordinator;
@@ -425,8 +438,12 @@ static void YTKACEStartPlaylistDownload(NSArray<NSDictionary *> *items,
                                         UIView *source,
                                         NSDictionary *group) {
     NSMutableArray<NSDictionary *> *picked = [NSMutableArray array];
+    NSMutableSet<NSString *> *pickedIDs = [NSMutableSet set];
     for (NSDictionary *item in items) {
-        if (selection == nil || [selection containsObject:item[@"videoId"]]) {
+        NSString *videoID = item[@"videoId"];
+        if (videoID.length == 0 || [pickedIDs containsObject:videoID]) continue;
+        if (selection == nil || [selection containsObject:videoID]) {
+            [pickedIDs addObject:videoID];
             [picked addObject:item];
         }
     }
@@ -726,7 +743,8 @@ NSString *YTKACEYouTubeAuthHeader(void) {
 // A page of the last playlist never loaded, so its list is short.
 static BOOL YTKACELastPlaylistIncomplete;
 
-static NSArray<NSDictionary *> *YTKACEFetchPlaylistPages(NSString *playlistID, NSString *authHeader, NSUInteger *pagesOut) {
+static NSArray<NSDictionary *> *YTKACEFetchPlaylistPages(NSString *playlistID, NSString *authHeader, NSUInteger *pagesOut, BOOL *incompleteOut) {
+    BOOL incomplete = NO;
     NSMutableArray<NSDictionary *> *items = [NSMutableArray array];
     NSMutableSet<NSString *> *seen = [NSMutableSet set];
     NSString *continuation = nil;
@@ -793,7 +811,7 @@ static NSArray<NSDictionary *> *YTKACEFetchPlaylistPages(NSString *playlistID, N
         if (![json isKindOfClass:NSDictionary.class] || status >= 400) {
             YTKACEDownloadLog(@"playlist", @"page %lu failed status=%ld bytes=%lu auth=%d", (unsigned long)page,
                               (long)status, (unsigned long)data.length, authHeader.length != 0);
-            YTKACELastPlaylistIncomplete = items.count != 0;
+            incomplete = YES;
             break;
         }
         id newVisitor = json[@"responseContext"][@"visitorData"];
@@ -821,14 +839,19 @@ static NSArray<NSDictionary *> *YTKACEFetchPlaylistPages(NSString *playlistID, N
                           (unsigned long)(items.count - before), (unsigned long)tokens.count, alert ?: @"-");
         empty = added ? 0 : empty + 1;
         if (continuation.length == 0 || empty >= 2) {
+            // Stopping on empty pages while a continuation remains means
+            // the list is short, not complete.
+            if (continuation.length != 0) incomplete = YES;
             YTKACEDownloadLog(@"playlist", @"page %lu end items=%lu", (unsigned long)page, (unsigned long)items.count);
             page++;
             break;
         }
         [tried addObject:continuation];
     }
+    if (page >= 200 && continuation.length != 0) incomplete = YES;
     [session finishTasksAndInvalidate];
     if (pagesOut != NULL) *pagesOut = page;
+    if (incompleteOut != NULL) *incompleteOut = incomplete;
     return items;
 }
 
@@ -841,27 +864,39 @@ static void YTKACEFetchFullPlaylist(NSString *playlistID, void (^completion)(NSA
     BOOL personal = [playlistID isEqualToString:@"WL"] || [playlistID isEqualToString:@"LL"];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSUInteger pages = 0;
-        NSArray<NSDictionary *> *items = personal ? @[] : YTKACEFetchPlaylistPages(playlistID, nil, &pages);
+        BOOL incomplete = NO;
+        NSArray<NSDictionary *> *items = personal ? @[] : YTKACEFetchPlaylistPages(playlistID, nil, &pages, &incomplete);
         if (items.count == 0) {
             NSString *header = YTKACEYouTubeAuthHeader();
             YTKACEDebugLog(@"playlist", @"auth personal=%d header=%d player=%d request=%d page=%d", personal,
                               header.length != 0, YTKACELatestPlayerAuthorization != nil,
                               YTKACERequestAuthorization != nil, YTKACEPlayerOnBehalfOfUser().length != 0);
-            if (header.length != 0) items = YTKACEFetchPlaylistPages(playlistID, header, &pages);
+            if (header.length != 0) items = YTKACEFetchPlaylistPages(playlistID, header, &pages, &incomplete);
             else YTKACEDownloadLog(@"playlist", @"no auth header player=%d request=%d",
                                    YTKACELatestPlayerAuthorization != nil, YTKACERequestAuthorization != nil);
         }
         YTKACEDownloadLog(@"playlist", @"fetched %lu items in %lu pages for %@", (unsigned long)items.count,
                           (unsigned long)pages, playlistID);
+        YTKACELastPlaylistIncomplete = incomplete;
         dispatch_async(dispatch_get_main_queue(), ^{
             completion(items.count != 0 ? items : nil);
-            if (YTKACELastPlaylistIncomplete) {
+            if (incomplete && items.count != 0) {
                 YTKACEShowNotice(YTKACELocalized(@"Some videos didn't load. Try again to get them all."));
             }
         });
     });
 }
 
+
+static NSString *YTKACEValidatedPlaylistID(NSString *candidate) {
+    if (candidate.length < 2 || candidate.length > 64) return nil;
+    NSCharacterSet *allowed = [NSCharacterSet
+        characterSetWithCharactersInString:
+            @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"];
+    if ([candidate rangeOfCharacterFromSet:allowed.invertedSet].location !=
+        NSNotFound) return nil;
+    return candidate;
+}
 
 NSString *YTKACEPlaylistIDFromLink(NSString *link) {
     NSString *text = [link stringByTrimmingCharactersInSet:
@@ -870,19 +905,33 @@ NSString *YTKACEPlaylistIDFromLink(NSString *link) {
     NSURLComponents *components = [NSURLComponents componentsWithString:text];
     for (NSURLQueryItem *item in components.queryItems) {
         if ([item.name isEqualToString:@"list"] && item.value.length != 0) {
-            return item.value;
+            return YTKACEValidatedPlaylistID(item.value);
         }
     }
     NSRange marker = [text rangeOfString:@"list="];
     if (marker.location != NSNotFound) {
         NSString *rest = [text substringFromIndex:NSMaxRange(marker)];
-        NSCharacterSet *stop = [NSCharacterSet characterSetWithCharactersInString:@"&#? \t\n"];
+        NSCharacterSet *stop = [NSCharacterSet characterSetWithCharactersInString:
+            @"&#? \t\n\r/\\\"'<>|%"];
         NSRange end = [rest rangeOfCharacterFromSet:stop];
-        return end.location == NSNotFound ? rest : [rest substringToIndex:end.location];
+        NSString *candidate = end.location == NSNotFound
+            ? rest : [rest substringToIndex:end.location];
+        return YTKACEValidatedPlaylistID(candidate);
     }
     if ([text rangeOfString:@"://"].location == NSNotFound &&
-        [text rangeOfString:@" "].location == NSNotFound) return text;
+        [text rangeOfString:@" "].location == NSNotFound) {
+        return YTKACEValidatedPlaylistID(text);
+    }
     return nil;
+}
+
+// Fetch first, persist later: a link is only saved once it is known to
+// read as a real playlist.
+void YTKACEFetchPlaylistLink(NSString *playlistID,
+                             void (^completion)(BOOL success)) {
+    YTKACEFetchFullPlaylist(playlistID, ^(NSArray<NSDictionary *> *items) {
+        completion(items.count != 0);
+    });
 }
 
 void YTKACECheckPlaylistForNewSongs(YTKACEDownloadPlaylist *playlist,
@@ -916,18 +965,23 @@ void YTKACECheckPlaylistForNewSongs(YTKACEDownloadPlaylist *playlist,
         NSDictionary<NSString *, NSURL *> *library = [store libraryFilesByKey];
         BOOL audioOnly = playlist.sourceAudioOnly ||
             [playlist.youtubeID hasSuffix:@"#audio"];
-        if (!audioOnly) {
+        if (!audioOnly && playlist.items.count != 0) {
+            // Infer from the majority, not any single audio item: one
+            // song in a video playlist must not flip new downloads.
+            NSUInteger audioCount = 0;
             for (NSString *key in playlist.items) {
-                if ([key hasSuffix:@"#audio"]) { audioOnly = YES; break; }
+                if ([key hasSuffix:@"#audio"]) audioCount++;
             }
+            audioOnly = audioCount * 2 > playlist.items.count;
         }
         NSMutableArray<NSDictionary *> *fresh = [NSMutableArray array];
         for (NSDictionary *item in items) {
             NSString *key = [store keyForVideoID:item[@"videoId"] audioOnly:audioOnly];
             if (![playlist.items containsObject:key] && library[key] == nil) {
                 [fresh addObject:item];
-            } else if ([playlist.items containsObject:key] && library[key] == nil &&
-                       playlist.downloaded) {
+            } else if ([playlist.items containsObject:key] && library[key] == nil) {
+                // In the playlist but not on disk (failed download, also
+                // for manually-made target playlists): offer it again.
                 [fresh addObject:item];
             }
         }
@@ -965,14 +1019,21 @@ void YTKACECheckPlaylistForNewSongs(YTKACEDownloadPlaylist *playlist,
     });
 }
 
-static void YTKACEShowPlaylistMenu(UIView *source, NSArray<NSDictionary *> *items);
+static void YTKACEShowPlaylistMenu(UIView *source, NSArray<NSDictionary *> *items,
+                                   NSString *playlistID, NSString *title);
 
 static void YTKACEPresentPlaylistMenu(UIView *source) {
     NSArray<NSDictionary *> *loaded = YTKACECurrentPlaylistItems();
+    // Capture ID/title now: the globals move on if the user navigates
+    // while the fetch is in flight.
+    NSString *playlistID = YTKACECurrentPlaylistID;
+    NSString *title = YTKACECurrentPlaylistTitle;
     YTKACEShowNotice(YTKACELocalized(@"Loading playlist…"));
     __weak UIView *weakSource = source;
-    YTKACEFetchFullPlaylist(YTKACECurrentPlaylistID, ^(NSArray<NSDictionary *> *full) {
-        YTKACEShowPlaylistMenu(weakSource, full.count >= loaded.count ? full : loaded);
+    YTKACEFetchFullPlaylist(playlistID, ^(NSArray<NSDictionary *> *full) {
+        YTKACEShowPlaylistMenu(weakSource,
+                               full.count >= loaded.count ? full : loaded,
+                               playlistID, title);
     });
 }
 
@@ -1026,17 +1087,18 @@ static void YTKACEShowVideoListMenu(UIView *source, NSArray<NSDictionary *> *ite
         actions:actions];
 }
 
-static void YTKACEShowPlaylistMenu(UIView *source, NSArray<NSDictionary *> *items) {
+static void YTKACEShowPlaylistMenu(UIView *source, NSArray<NSDictionary *> *items,
+                                   NSString *playlistID, NSString *title) {
     if (items.count == 0) {
         YTKACEShowNotice(YTKACELocalized(
             @"Scroll the playlist once so YTKACE can read it, then try again."));
         return;
     }
-    const BOOL named = YTKACECurrentPlaylistTitle.length != 0;
+    const BOOL named = title.length != 0;
     YTKACEShowVideoListMenu(source, items,
-        named ? YTKACECurrentPlaylistTitle : YTKACELocalized(@"Playlist"),
-        named ? YTKACECurrentPlaylistTitle : YTKACELocalized(@"playlist"),
-        YTKACECurrentPlaylistID);
+        named ? title : YTKACELocalized(@"Playlist"),
+        named ? title : YTKACELocalized(@"playlist"),
+        playlistID);
 }
 
 void YTKACEPresentVideoListDownloadMenu(NSArray<NSDictionary *> *items,

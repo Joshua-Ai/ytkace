@@ -151,6 +151,7 @@ void YTKACEInstallPostImageSaverHooks(void);
 void YTKACEInstallPlaylistDownloaderHooks(void);
 @class YTKACEDownloadPlaylist;
 NSString * _Nullable YTKACEPlaylistIDFromLink(NSString * _Nullable link);
+void YTKACEFetchPlaylistLink(NSString *playlistID, void (^completion)(BOOL success));
 void YTKACECheckPlaylistForNewSongs(YTKACEDownloadPlaylist *playlist, UIViewController *presenter, UIView * _Nullable source, BOOL manual);
 BOOL YTKACEProductIdentifierMatches(NSString * _Nullable identifier);
 BOOL YTKACEViewIsInsidePlayerOverlay(UIView *view);

@@ -2193,8 +2193,14 @@ static NSInteger YTKACEAudioKbps(YTKACEStreamOption *option) {
         YTKACEFetchMusicArtwork(videoID, music[@"title"] ?: job.title,
                                 music[@"artist"],
             ^(NSData *artwork, NSDictionary *extra) {
+            NSString *pendingCover = extra[@"cover"];
             if (extra.count != 0) {
-                [metadata addEntriesFromDictionary:extra];
+                NSMutableDictionary *withoutCover = [extra mutableCopy];
+                // cover=itunes/ytmusic is stamped only after the artwork
+                // actually embeds; stamping early would mark a song done
+                // whose cover never landed.
+                [withoutCover removeObjectForKey:@"cover"];
+                [metadata addEntriesFromDictionary:withoutCover];
                 if (extra[@"artist"] != nil) metadata[@"clean"] = @"v2";
                 YTKACEStoreMusicMetadata(destination, metadata);
             }
@@ -2212,11 +2218,16 @@ static NSInteger YTKACEAudioKbps(YTKACEStreamOption *option) {
                         __unused NSError *error) {
                     NSData *square = YTKACESquareArtworkData(data);
                     if (square.length == 0) return;
-                    metadata[@"cover"] = [NSString stringWithFormat:@"crop:%lld",
-                        (long long)NSDate.date.timeIntervalSince1970];
                     [YTKACEFFmpegMuxer embedArtworkData:square
                         mediaURL:destination
-                        completion:^(__unused NSError *embedError) {
+                        completion:^(NSError *embedError) {
+                            if (embedError == nil) {
+                                metadata[@"cover"] =
+                                    [NSString stringWithFormat:@"crop:%lld",
+                                        (long long)NSDate.date.timeIntervalSince1970];
+                            } else {
+                                [metadata removeObjectForKey:@"cover"];
+                            }
                             YTKACEAttachSponsorSegments(destination, videoID, author);
                             YTKACEStoreMusicMetadata(destination, metadata);
                             [NSNotificationCenter.defaultCenter
@@ -2231,6 +2242,11 @@ static NSInteger YTKACEAudioKbps(YTKACEStreamOption *option) {
                     YTKACEDownloadLog(identifier, @"album cover %@",
                         embedError == nil ? @"embedded"
                                           : embedError.localizedDescription);
+                    if (embedError == nil && pendingCover.length != 0) {
+                        metadata[@"cover"] = pendingCover;
+                    } else if (embedError != nil) {
+                        [metadata removeObjectForKey:@"cover"];
+                    }
                     // Embedding rewrites the file; restore xattr metadata.
                     YTKACEAttachSponsorSegments(destination, videoID, author);
                     YTKACEStoreMusicMetadata(destination, metadata);

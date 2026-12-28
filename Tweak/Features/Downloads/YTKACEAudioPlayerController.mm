@@ -175,10 +175,9 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 @property(nonatomic, strong) UILabel *speedDetail;
 @property(nonatomic, strong) UILabel *sleepDetail;
 @property(nonatomic, strong) UILabel *autoplayDetail;
-@property(nonatomic, strong) NSTimer *sleepTimer;
 @property(nonatomic, strong) id timeObserver;
 @property(nonatomic, assign) BOOL scrubbing;
-@property(nonatomic, assign) NSInteger sleepMinutes;
+@property(nonatomic, assign) BOOL hasAppeared;
 @property(nonatomic, copy) NSURL *artworkURL;
 @property(nonatomic, strong) UIButton *lyricsButton;
 @property(nonatomic, strong) UIButton *romanButton;
@@ -292,7 +291,12 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [self applyTheme];
-    [self.session play];
+    // First appearance / expanding from the mini bar starts playback;
+    // later appearances must not un-pause what the user paused.
+    if (!self.hasAppeared || (self.expandFromMini && !self.didExpand)) {
+        [self.session play];
+    }
+    self.hasAppeared = YES;
     if (self.expandFromMini && !self.didExpand) {
         [self.view layoutIfNeeded];
         [self applyMorphProgress:1.0];
@@ -322,7 +326,6 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
-    [self.sleepTimer invalidate];
     if (self.timeObserver != nil) {
         [self.session.player removeTimeObserver:self.timeObserver];
     }
@@ -1136,9 +1139,9 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         self.session.playbackRate];
     if (self.session.pauseAtEnd) {
         self.sleepDetail.text = YTKACELocalized(@"· End of track");
-    } else if (self.sleepTimer.isValid) {
+    } else if (self.session.sleepMinutes > 0) {
         self.sleepDetail.text = [NSString stringWithFormat:@"· %ldm",
-            (long)self.sleepMinutes];
+            (long)self.session.sleepMinutes];
     } else {
         self.sleepDetail.text = YTKACELocalized(@"· Off");
     }
@@ -1442,32 +1445,16 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     ];
     NSArray<NSNumber *> *minutes = @[@0, @0, @15, @30, @45, @60];
     NSUInteger selected = self.session.pauseAtEnd ? 1 : 0;
-    if (self.sleepTimer.isValid) {
-        NSUInteger match = [minutes indexOfObject:@(self.sleepMinutes)];
+    if (self.session.sleepMinutes > 0) {
+        NSUInteger match = [minutes indexOfObject:@(self.session.sleepMinutes)];
         if (match != NSNotFound) selected = match;
     }
     YTKACEPresentSelectionMenu(self, self.optionsCard, @"Sleep Timer", titles,
         selected, ^(NSUInteger index) {
-            [self.sleepTimer invalidate];
-            self.sleepTimer = nil;
-            self.sleepMinutes = 0;
             self.session.pauseAtEnd = index == 1;
-            NSInteger minute = minutes[index].integerValue;
-            if (minute > 0) {
-                self.sleepMinutes = minute;
-                self.sleepTimer = [NSTimer scheduledTimerWithTimeInterval:
-                    minute * 60.0 target:self selector:@selector(sleepFired)
-                    userInfo:nil repeats:NO];
-            }
+            [self.session setSleepMinutes:minutes[index].integerValue];
             [self refresh];
         });
-}
-
-- (void)sleepFired {
-    self.sleepMinutes = 0;
-    self.sleepTimer = nil;
-    [self.session pause];
-    [self refresh];
 }
 
 - (void)toggleAutoplay {

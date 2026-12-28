@@ -572,7 +572,8 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
             return;
         }
         if (gesture.state != UIGestureRecognizerStateEnded &&
-            gesture.state != UIGestureRecognizerStateCancelled) {
+            gesture.state != UIGestureRecognizerStateCancelled &&
+            gesture.state != UIGestureRecognizerStateFailed) {
             return;
         }
         CGPoint velocity = [gesture velocityInView:window];
@@ -607,7 +608,8 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
         return;
     }
     if (gesture.state != UIGestureRecognizerStateEnded &&
-        gesture.state != UIGestureRecognizerStateCancelled) {
+        gesture.state != UIGestureRecognizerStateCancelled &&
+        gesture.state != UIGestureRecognizerStateFailed) {
         return;
     }
     CGPoint velocity = [gesture velocityInView:window];
@@ -615,9 +617,11 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
     CGPoint projected = CGPointMake(self.card.center.x + velocity.x * 0.18,
                                     self.card.center.y + velocity.y * 0.18);
     CGFloat halfWidth = CGRectGetWidth(self.card.bounds) * 0.5;
-    BOOL flungLeft = projected.x + halfWidth * 0.4 < CGRectGetMinX(area) &&
+    BOOL flungLeft = gesture.state == UIGestureRecognizerStateEnded &&
+        projected.x + halfWidth * 0.4 < CGRectGetMinX(area) &&
         velocity.x < -500.0;
-    BOOL flungRight = projected.x - halfWidth * 0.4 > CGRectGetMaxX(area) &&
+    BOOL flungRight = gesture.state == UIGestureRecognizerStateEnded &&
+        projected.x - halfWidth * 0.4 > CGRectGetMaxX(area) &&
         velocity.x > 500.0;
     if (flungLeft || flungRight) {
         [self dismissTowards:flungLeft ? -1.0 : 1.0 velocity:velocity];
@@ -655,7 +659,8 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
         return;
     }
     if (gesture.state == UIGestureRecognizerStateEnded ||
-        gesture.state == UIGestureRecognizerStateCancelled) {
+        gesture.state == UIGestureRecognizerStateCancelled ||
+        gesture.state == UIGestureRecognizerStateFailed) {
         [NSUserDefaults.standardUserDefaults setDouble:self.baseSize forKey:YTKACEMiniSizeKey];
         self.interacting = NO;
         [self layoutCard];

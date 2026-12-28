@@ -54,6 +54,35 @@ static NSString *YTKACECleaned(NSString *value) {
     return result.length != 0 ? result : (value ?: @"");
 }
 
+static BOOL YTKACEIsDescriptorWord(NSString *word) {
+    static NSSet<NSString *> *descriptors;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        descriptors = [NSSet setWithArray:@[
+            @"official", @"video", @"audio", @"lyrics", @"lyric", @"hd",
+            @"hq", @"4k", @"visualizer", @"mv", @"remaster", @"remastered",
+            @"explicit", @"clean", @"full", @"song", @"music", @"records",
+            @"recordings", @"entertainment", @"vevo", @"topic", @"live",
+            @"version", @"edit", @"mix", @"remix", @"cover", @"karaoke",
+            @"instrumental", @"theme", @"soundtrack", @"ost", @"from"]];
+    });
+    return [descriptors containsObject:word.lowercaseString];
+}
+
+// "Artist - Title" left side must look like a name: 1-4 words, none of
+// them a descriptor ("Official Video - ...", "Full Song - ...").
+static BOOL YTKACELooksLikeArtistName(NSString *left) {
+    NSArray<NSString *> *words = [left componentsSeparatedByCharactersInSet:
+        NSCharacterSet.whitespaceCharacterSet];
+    NSUInteger count = 0;
+    for (NSString *word in words) {
+        if (word.length == 0) continue;
+        count++;
+        if (YTKACEIsDescriptorWord(word)) return NO;
+    }
+    return count >= 1 && count <= 4;
+}
+
 NSDictionary<NSString *, NSString *> *YTKACECleanMusicMetadata(
         NSString *rawTitle, NSString *channel) {
     NSString *title = YTKACECleaned(rawTitle);
@@ -87,12 +116,18 @@ NSDictionary<NSString *, NSString *> *YTKACECleanMusicMetadata(
     // "Einaudi- Experience": surname-dash-title, when the channel
     // confirms the surname.
     NSRange dashRange = [title rangeOfString:@"- "];
-    if (dashRange.location != NSNotFound && dashRange.location > 0 &&
+    if (dashRange.location != NSNotFound && dashRange.location >= 3 &&
         dashRange.location <= 30) {
         NSString *left = [title substringToIndex:dashRange.location];
+        // Whole-word match in the channel name ("Einaudi" in "Ludovico
+        // Einaudi"), not a substring ("Ann" in "Channel"), and never a
+        // descriptor word.
+        NSArray<NSString *> *channelWords = [cleanChannel.lowercaseString
+            componentsSeparatedByCharactersInSet:
+                [NSCharacterSet alphanumericCharacterSet].invertedSet];
         if ([left rangeOfString:@" "].location == NSNotFound &&
-            [cleanChannel.lowercaseString
-                rangeOfString:left.lowercaseString].location != NSNotFound) {
+            !YTKACEIsDescriptorWord(left) &&
+            [channelWords containsObject:left.lowercaseString]) {
             if (artist.length == 0) artist = cleanChannel;
             title = [title substringFromIndex:dashRange.location + 2];
         }
@@ -108,9 +143,25 @@ NSDictionary<NSString *, NSString *> *YTKACECleanMusicMetadata(
         NSString *left = [title substringToIndex:range.location];
         NSString *right = [title substringFromIndex:range.location + range.length];
         if (right.length == 0) continue;
-        if (artist.length == 0) artist = left;
-        // With a Topic channel the title is usually just the song name; a
-        // leading "Artist -" matching it is still safe to drop.
+        if (topicChannel && artist.length != 0) {
+            // Topic channel already names the artist; only drop a leading
+            // "Artist -" that actually matches that artist. Anything else
+            // ("Part 1 - ...") is part of the song title.
+            NSString *leftNorm = [left stringByTrimmingCharactersInSet:
+                NSCharacterSet.whitespaceCharacterSet].lowercaseString;
+            NSString *artistNorm = artist.lowercaseString;
+            BOOL matches = [leftNorm isEqualToString:artistNorm] ||
+                [[NSString stringWithFormat:@" %@ ", artistNorm]
+                    containsString:[NSString stringWithFormat:@" %@ ", leftNorm]] ||
+                [[NSString stringWithFormat:@" %@ ", leftNorm]
+                    containsString:[NSString stringWithFormat:@" %@ ", artistNorm]];
+            if (!matches) continue;
+        } else if (artist.length == 0) {
+            if (!YTKACELooksLikeArtistName(left)) continue;
+            artist = left;
+        } else {
+            continue;
+        }
         title = right;
         break;
     }
@@ -161,6 +212,16 @@ void YTKACEStoreMusicMetadata(NSURL *fileURL,
 
 NSDictionary<NSString *, NSString *> *YTKACEDisplayMusicMetadata(NSURL *fileURL) {
     NSDictionary *stored = YTKACEStoredMusicMetadata(fileURL);
+    if ([stored[@"manual"] isEqualToString:@"1"]) {
+        // Manual edits display verbatim; never re-parse them.
+        NSMutableDictionary *manual = [NSMutableDictionary dictionary];
+        NSString *manualTitle = stored[@"title"] ?:
+            (fileURL.lastPathComponent.stringByDeletingPathExtension ?: @"");
+        if (manualTitle.length != 0) manual[@"title"] = manualTitle;
+        if (stored[@"artist"] != nil) manual[@"artist"] = stored[@"artist"];
+        if (stored[@"album"] != nil) manual[@"album"] = stored[@"album"];
+        return manual;
+    }
     NSString *rawTitle = stored[@"title"] ?:
         (fileURL.lastPathComponent.stringByDeletingPathExtension ?: @"");
     NSDictionary *parsed = YTKACECleanMusicMetadata(
@@ -242,18 +303,71 @@ static void YTKACEFetchImage(NSString *urlString,
 }
 
 // iTunes Search needs no key; its artwork is square album art. Used only
-// when YouTube Music has nothing, and only on a confident title match.
+// when YouTube Music has nothing. The artist must verify before any
+// cover/album/artist is taken: a same-title song by someone else is the
+// wrong album art. Partial title matches need whole words plus a
+// verified artist.
+static NSString *YTKACENormalizedForMatch(NSString *value) {
+    NSString *result = [value isKindOfClass:NSString.class]
+        ? value.lowercaseString : @"";
+    NSRegularExpression *punct = [NSRegularExpression
+        regularExpressionWithPattern:@"[^\\p{L}\\p{M}\\p{N}]+"
+        options:0 error:nil];
+    result = [punct stringByReplacingMatchesInString:result options:0
+        range:NSMakeRange(0, result.length) withTemplate:@" "];
+    NSRegularExpression *spaces = [NSRegularExpression
+        regularExpressionWithPattern:@"\\s+" options:0 error:nil];
+    result = [spaces stringByReplacingMatchesInString:result options:0
+        range:NSMakeRange(0, result.length) withTemplate:@" "];
+    return [result stringByTrimmingCharactersInSet:
+        NSCharacterSet.whitespaceCharacterSet];
+}
+
+static BOOL YTKACEWordBoundaryContains(NSString *haystack, NSString *needle) {
+    if (haystack.length == 0 || needle.length == 0) return NO;
+    return [[NSString stringWithFormat:@" %@ ", haystack]
+        containsString:[NSString stringWithFormat:@" %@ ", needle]];
+}
+
+static BOOL YTKACEArtistMatches(NSString *candidate, NSString *wanted) {
+    NSString *cand = YTKACENormalizedForMatch(candidate);
+    if (cand.length == 0 || wanted.length == 0) return NO;
+    // Wanted may list several artists ("A, B"); any one verifying is enough.
+    for (NSString *part in [wanted componentsSeparatedByString:@","]) {
+        NSString *want = YTKACENormalizedForMatch(part);
+        if (want.length == 0) continue;
+        if ([cand isEqualToString:want] ||
+            YTKACEWordBoundaryContains(cand, want) ||
+            YTKACEWordBoundaryContains(want, cand)) return YES;
+    }
+    return NO;
+}
+
+static void YTKACEFetchITunesArtworkInternal(NSString *title,
+    NSString *searchArtist, NSString *verifyArtist,
+    void (^completion)(NSData *artwork, NSDictionary *metadata));
+
 static void YTKACEFetchITunesArtwork(NSString *title, NSString *artist,
     void (^completion)(NSData *artwork, NSDictionary *metadata)) {
-    // (artist may be cleared on retry below)
-    NSString *term = artist.length != 0
-        ? [NSString stringWithFormat:@"%@ %@", artist, title] : title;
+    YTKACEFetchITunesArtworkInternal(title, artist, artist, completion);
+}
+
+static void YTKACEFetchITunesArtworkInternal(NSString *title,
+    NSString *searchArtist, NSString *verifyArtist,
+    void (^completion)(NSData *artwork, NSDictionary *metadata)) {
+    if (verifyArtist.length == 0) {
+        // No artist to verify against: an iTunes cover would be a guess.
+        completion(nil, @{});
+        return;
+    }
+    NSString *term = searchArtist.length != 0
+        ? [NSString stringWithFormat:@"%@ %@", searchArtist, title] : title;
     NSURLComponents *components = [NSURLComponents
         componentsWithString:@"https://itunes.apple.com/search"];
     components.queryItems = @[
         [NSURLQueryItem queryItemWithName:@"term" value:term],
         [NSURLQueryItem queryItemWithName:@"entity" value:@"song"],
-        [NSURLQueryItem queryItemWithName:@"limit" value:@"5"]
+        [NSURLQueryItem queryItemWithName:@"limit" value:@"25"]
     ];
     if (components.URL == nil) {
         completion(nil, @{});
@@ -266,26 +380,36 @@ static void YTKACEFetchITunesArtwork(NSString *title, NSString *artist,
             ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         NSArray *results = [json isKindOfClass:NSDictionary.class]
             ? json[@"results"] : nil;
+        NSString *wantedTitle = YTKACENormalizedForMatch(title);
         NSDictionary *best = nil;
+        BOOL bestExact = NO;
         for (id item in results) {
             if (![item isKindOfClass:NSDictionary.class]) continue;
             NSString *track = item[@"trackName"];
             if (![track isKindOfClass:NSString.class]) continue;
-            if ([track caseInsensitiveCompare:title] == NSOrderedSame) {
+            if (!YTKACEArtistMatches(item[@"artistName"], verifyArtist)) continue;
+            NSString *trackNorm = YTKACENormalizedForMatch(track);
+            if ([trackNorm isEqualToString:wantedTitle]) {
                 best = item;
+                bestExact = YES;
                 break;
             }
             if (best == nil &&
-                [track.lowercaseString containsString:title.lowercaseString]) {
-                best = item;
+                (YTKACEWordBoundaryContains(trackNorm, wantedTitle) ||
+                 YTKACEWordBoundaryContains(wantedTitle, trackNorm))) {
+                double ratio = (double)MIN(trackNorm.length, wantedTitle.length) /
+                               (double)MAX(trackNorm.length, wantedTitle.length);
+                if (ratio >= 0.5) best = item;
             }
         }
         NSString *artworkURL = best[@"artworkUrl100"];
         if (![artworkURL isKindOfClass:NSString.class] ||
             artworkURL.length == 0) {
-            // "Artist, Artist2 Title" searches often miss; retry title-only.
-            if (artist.length != 0) {
-                YTKACEFetchITunesArtwork(title, @"", completion);
+            // "Artist, Artist2 Title" searches often miss; retry
+            // title-only, but still verify against the known artist.
+            if (searchArtist.length != 0) {
+                YTKACEFetchITunesArtworkInternal(title, @"", verifyArtist,
+                                                 completion);
             } else {
                 completion(nil, @{});
             }
@@ -295,18 +419,18 @@ static void YTKACEFetchITunesArtwork(NSString *title, NSString *artist,
                                                             withString:@"600x600"];
         NSMutableDictionary *metadata = [NSMutableDictionary dictionary];
         metadata[@"cover"] = @"itunes";
-        // Confident match: iTunes knows featured artists the channel
-        // name misses (FRIENDS -> Marshmello, Anne-Marie).
-        if ([best[@"trackName"] isKindOfClass:NSString.class] &&
-            [best[@"trackName"] caseInsensitiveCompare:title] == NSOrderedSame) {
+        // Title/artist/album only on an exact, artist-verified match:
+        // iTunes knows featured artists the channel name misses
+        // (FRIENDS -> Marshmello, Anne-Marie).
+        if (bestExact) {
             metadata[@"title"] = best[@"trackName"];
             if ([best[@"artistName"] isKindOfClass:NSString.class] &&
                 [best[@"artistName"] length] != 0) {
                 metadata[@"artist"] = best[@"artistName"];
             }
-        }
-        if ([best[@"collectionName"] isKindOfClass:NSString.class]) {
-            metadata[@"album"] = best[@"collectionName"];
+            if ([best[@"collectionName"] isKindOfClass:NSString.class]) {
+                metadata[@"album"] = best[@"collectionName"];
+            }
         }
         YTKACEFetchImage(artworkURL, ^(NSData *artwork) {
             completion(artwork, metadata);
@@ -455,6 +579,8 @@ static void YTKACEBackfillOne(NSURL *fileURL, BOOL *didNetwork) {
     // art by video ID first, iTunes second, crop only as last resort.
     __block NSData *artwork = nil;
     __block NSDictionary *extra = nil;
+    __block BOOL abandoned = NO;
+    NSObject *fetchLock = [NSObject new];
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
     *didNetwork = YES;
     if (coverDone) {
@@ -464,7 +590,9 @@ static void YTKACEBackfillOne(NSURL *fileURL, BOOL *didNetwork) {
                 fileURL.lastPathComponent.stringByDeletingPathExtension,
             metadata[@"artist"],
             ^(__unused NSData *ignored, NSDictionary *fetchedExtra) {
-                extra = fetchedExtra;
+                @synchronized (fetchLock) {
+                    if (!abandoned) extra = fetchedExtra;
+                }
                 dispatch_semaphore_signal(done);
             });
     } else YTKACEFetchMusicArtwork(YTKACEStoredVideoID(fileURL),
@@ -473,12 +601,24 @@ static void YTKACEBackfillOne(NSURL *fileURL, BOOL *didNetwork) {
                                     .stringByDeletingPathExtension,
                             metadata[@"artist"],
         ^(NSData *fetched, NSDictionary *fetchedExtra) {
-            artwork = fetched;
-            extra = fetchedExtra;
+            @synchronized (fetchLock) {
+                if (!abandoned) {
+                    artwork = fetched;
+                    extra = fetchedExtra;
+                }
+            }
             dispatch_semaphore_signal(done);
         });
-    dispatch_semaphore_wait(done,
+    long waitResult = dispatch_semaphore_wait(done,
         dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC));
+    if (waitResult != 0) {
+        // Timed out: stamp nothing (no clean/crop/none) so the song is
+        // retried next pass, and ignore the late completion when it lands.
+        @synchronized (fetchLock) { abandoned = YES; }
+        YTKACEDownloadLog(@"music", @"backfill timed out %@",
+                          fileURL.lastPathComponent);
+        return;
+    }
 
     if ([extra[@"title"] length] != 0) metadata[@"title"] = extra[@"title"];
     if ([extra[@"artist"] length] != 0) metadata[@"artist"] = extra[@"artist"];

@@ -52,6 +52,14 @@ static NSMutableDictionary<NSString *, NSMutableDictionary *> *YTKACEJobs(void) 
     return jobs;
 }
 
+// Batch tallies since the current activity began, so the finish state
+// reports every job, not just the last one to end.
+static NSUInteger YTKACESucceeded;
+static NSUInteger YTKACEFailed;
+static NSUInteger YTKACECancelled;
+static double YTKACEPublishedProgress;
+static NSUInteger YTKACEPublishGeneration;
+
 static void YTKACEPublish(BOOL force) {
     YTKACELiveActivityUpdateFn update = YTKACEUpdateFn();
     if (update == NULL) return;
@@ -59,10 +67,20 @@ static void YTKACEPublish(BOOL force) {
     if (jobs.count == 0) return;
 
     // ActivityKit budgets updates; publish at most once a second unless
-    // the job set changed.
+    // the job set changed. A throttled update is not dropped: a trailing
+    // publish fires when the window opens so the last progress lands.
     static NSTimeInterval lastPublish;
     NSTimeInterval now = NSDate.date.timeIntervalSince1970;
-    if (!force && now - lastPublish < 1.0) return;
+    if (!force && now - lastPublish < 1.0) {
+        NSUInteger generation = ++YTKACEPublishGeneration;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+            (int64_t)((1.0 - (now - lastPublish)) * NSEC_PER_SEC)),
+            dispatch_get_main_queue(), ^{
+            if (generation == YTKACEPublishGeneration) YTKACEPublish(YES);
+        });
+        return;
+    }
+    YTKACEPublishGeneration++;
     lastPublish = now;
 
     double total = 0;
@@ -73,16 +91,25 @@ static void YTKACEPublish(BOOL force) {
         latestTitle = job[@"title"];
         latestStage = job[@"stage"];
     }
-    double progress = total / (double)jobs.count;
-    NSString *title = jobs.count == 1
+    // Finished jobs count as complete, and the bar never moves backwards
+    // when a new job joins the batch.
+    NSUInteger done = YTKACESucceeded + YTKACEFailed + YTKACECancelled;
+    double progress = (total + (double)done) / (double)(jobs.count + done);
+    progress = MAX(YTKACEPublishedProgress, MIN(progress, 1.0));
+    YTKACEPublishedProgress = progress;
+    NSString *title = jobs.count == 1 && done == 0
         ? latestTitle
         : [NSString stringWithFormat:YTKACELocalized(@"Downloading %lu items"),
-                                     (unsigned long)jobs.count];
+                                     (unsigned long)(jobs.count + done)];
     update(title.UTF8String ?: "", latestStage.UTF8String ?: "", progress);
 }
 
 void YTKACELiveActivityJobBegan(NSString *identifier, NSString *title) {
     if (identifier.length == 0) return;
+    if (YTKACEJobs().count == 0 &&
+        YTKACESucceeded + YTKACEFailed + YTKACECancelled == 0) {
+        YTKACEPublishedProgress = 0.0;
+    }
     YTKACEJobs()[identifier] = [@{
         @"title": title.length != 0 ? title : YTKACELocalized(@"YouTube Download"),
         @"stage": YTKACELocalized(@"Preparing"),
@@ -107,13 +134,38 @@ void YTKACELiveActivityJobFinished(NSString *identifier, BOOL success,
     NSMutableDictionary *job = jobs[identifier];
     if (job == nil) return;
     NSString *title = job[@"title"];
+    BOOL cancelled = !success &&
+        [stage isEqualToString:YTKACELocalized(@"Cancelled")];
+    if (success) YTKACESucceeded++;
+    else if (cancelled) YTKACECancelled++;
+    else YTKACEFailed++;
     [jobs removeObjectForKey:identifier];
     if (jobs.count != 0) {
         YTKACEPublish(YES);
         return;
     }
+    NSUInteger total = YTKACESucceeded + YTKACEFailed + YTKACECancelled;
+    BOOL allSucceeded = YTKACEFailed == 0 && YTKACECancelled == 0;
+    NSString *summary = stage;
+    NSString *finishTitle = title;
+    if (total > 1) {
+        finishTitle = [NSString stringWithFormat:
+            YTKACELocalized(@"Downloading %lu items"), (unsigned long)total];
+        NSMutableArray<NSString *> *parts = [NSMutableArray array];
+        if (YTKACESucceeded != 0) [parts addObject:[NSString stringWithFormat:
+            YTKACELocalized(@"%lu complete"), (unsigned long)YTKACESucceeded]];
+        if (YTKACEFailed != 0) [parts addObject:[NSString stringWithFormat:
+            YTKACELocalized(@"%lu failed"), (unsigned long)YTKACEFailed]];
+        if (YTKACECancelled != 0) [parts addObject:[NSString stringWithFormat:
+            YTKACELocalized(@"%lu cancelled"), (unsigned long)YTKACECancelled]];
+        summary = [parts componentsJoinedByString:@" · "];
+    }
+    YTKACESucceeded = YTKACEFailed = YTKACECancelled = 0;
+    YTKACEPublishedProgress = 0.0;
+    YTKACEPublishGeneration++;
     YTKACELiveActivityFinishFn finish = YTKACEFinishFn();
     if (finish != NULL) {
-        finish(title.UTF8String ?: "", stage.UTF8String ?: "", success);
+        finish(finishTitle.UTF8String ?: "", summary.UTF8String ?: "",
+               allSucceeded);
     }
 }

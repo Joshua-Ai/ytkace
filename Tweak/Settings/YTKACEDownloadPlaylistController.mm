@@ -156,16 +156,12 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
     if ([info[@"audio"] boolValue]) {
         self.thumbWidth.constant = 56.0;
         self.thumbHeight.constant = 56.0;
-        NSString *rawTitle = info[@"title"] ?:
+        // Display metadata already handles cleaning and manual edits;
+        // re-parsing the raw title here would undo both.
+        NSDictionary *display = YTKACEDisplayMusicMetadata(self.URL);
+        self.title.text = display[@"title"] ?:
             self.URL.lastPathComponent.stringByDeletingPathExtension;
-        NSDictionary *parsed = YTKACECleanMusicMetadata(rawTitle, nil);
-        self.title.text = parsed[@"title"] ?: rawTitle;
-        NSString *artist = info[@"artist"];
-        if (parsed[@"artist"] != nil &&
-            ![parsed[@"title"] isEqualToString:rawTitle]) {
-            artist = parsed[@"artist"];
-        }
-        channel = artist ?: channel;
+        channel = display[@"artist"] ?: info[@"artist"] ?: channel;
     }
     self.channel.text = channel;
     self.channel.hidden = channel.length == 0;
@@ -634,13 +630,26 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
                 return;
             }
             BOOL audioOnly = playlist.sourceAudioOnly;
-            for (NSString *key in playlist.items) {
-                if ([key hasSuffix:@"#audio"]) { audioOnly = YES; break; }
+            if (!audioOnly && playlist.items.count != 0) {
+                NSUInteger audioCount = 0;
+                for (NSString *key in playlist.items) {
+                    if ([key hasSuffix:@"#audio"]) audioCount++;
+                }
+                audioOnly = audioCount * 2 > playlist.items.count;
             }
-            [store setSourcePlaylistID:playlistID audioOnly:audioOnly
-                           forPlaylist:playlist];
-            YTKACECheckPlaylistForNewSongs(playlist, strongSelf,
-                                           strongSelf.moreButton, YES);
+            // Only save the link once it actually reads as a playlist.
+            YTKACEShowNotice(YTKACELocalized(@"Checking playlist…"));
+            YTKACEFetchPlaylistLink(playlistID, ^(BOOL success) {
+                if (!success) {
+                    YTKACEShowNotice(YTKACELocalized(
+                        @"Couldn't read that playlist. It may be private."));
+                    return;
+                }
+                [store setSourcePlaylistID:playlistID audioOnly:audioOnly
+                               forPlaylist:playlist];
+                YTKACECheckPlaylistForNewSongs(playlist, strongSelf,
+                                               strongSelf.moreButton, YES);
+            });
         });
     }}];
     [actions addObject:@{@"title": YTKACELocalized(@"Delete playlist"),
