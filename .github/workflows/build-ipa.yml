@@ -1,6 +1,9 @@
 name: IPA
 
 on:
+  push:
+    branches: [music-downloads]
+    paths: ['Tweak/**', 'Makefile', '.github/workflows/build-ipa.yml', '.github/workflows/build-deb.yml']
   workflow_dispatch:
     inputs:
       ipa_url:
@@ -29,8 +32,8 @@ jobs:
       - name: Collect IPA bases
         id: targets
         env:
-          IPA_URL: ${{ inputs.ipa_url }}
-          IPA_URL_IOS17: ${{ inputs.ipa_url_ios17 }}
+          IPA_URL: ${{ inputs.ipa_url || 'https://www.dropbox.com/scl/fi/1m7rq3lpkg3mfsone2299/com.google.ios.youtube-21.33.6-eeveedecrypter.ipa?rlkey=b2nsvre89881puprynwkfau8q&st=4fkh7ry8&dl=1' }}
+          IPA_URL_IOS17: ${{ inputs.ipa_url_ios17 || 'https://www.dropbox.com/scl/fi/8l336k7kd33agdblg9nzf/com.google.ios.youtube-21.51.1-eeveedecrypter.ipa?rlkey=283x31j2ti6uf3c9th9l3u018&st=a6omdb67&dl=1' }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json
