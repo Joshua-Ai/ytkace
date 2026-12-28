@@ -968,7 +968,16 @@ referenceSizeForHeaderInSection:(NSInteger)section {
     YTKACEDownloadPlaybackSession *session =
         YTKACEDownloadPlaybackSession.sharedSession;
     NSURL *URL = session.currentURL;
-    BOOL active = URL != nil;
+    // Thin Spotify-style bar is for audio-only files (songs) only.
+    // Video downloads use the floating video player instead, so no
+    // thin bar here; a mixed queue flips this as each item starts.
+    BOOL active = YTKACEIsAudioOnlyURL(URL);
+    if (URL != nil && !active && YTKACECachedMediaInfo(URL) == nil) {
+        __weak YTKACEDownloadsController *weakSelf = self;
+        YTKACELoadMediaInfo(URL, ^(NSDictionary *info) {
+            if ([info[@"audio"] boolValue]) [weakSelf updateMiniPlayer];
+        });
+    }
     self.miniPlayerBar.hidden = !active;
     self.collectionView.contentInset = UIEdgeInsetsMake(0.0, 0.0,
         active ? 74.0 : 0.0, 0.0);
@@ -977,8 +986,8 @@ referenceSizeForHeaderInSection:(NSInteger)section {
         self.miniVideoView.player = nil;
         return;
     }
-    self.miniTitleLabel.text = URL.lastPathComponent.stringByDeletingPathExtension;
-    self.miniSubtitleLabel.text = YTKACELocalized(URL.URLByDeletingLastPathComponent.lastPathComponent);
+    self.miniTitleLabel.text = YTKACEMusicTitleForURL(URL);
+    self.miniSubtitleLabel.text = YTKACEMusicArtistForURL(URL);
     NSString *symbol = session.player.rate == 0.0f ? @"play.fill" : @"pause.fill";
     [self.miniPlayButton setImage:[UIImage systemImageNamed:symbol]
                          forState:UIControlStateNormal];
@@ -999,8 +1008,8 @@ referenceSizeForHeaderInSection:(NSInteger)section {
         self.presentedViewController != nil) {
         return;
     }
-    BOOL audio = [YTKACEDownloadPlaybackSession.sharedSession.currentURL.path
-        containsString:@"/Downloads/Audio/"];
+    BOOL audio = YTKACEIsAudioOnlyURL(
+        YTKACEDownloadPlaybackSession.sharedSession.currentURL);
     UIViewController *player = audio
         ? [[YTKACEAudioPlayerController alloc]
             initWithSession:YTKACEDownloadPlaybackSession.sharedSession]
