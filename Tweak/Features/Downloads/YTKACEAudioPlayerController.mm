@@ -656,9 +656,11 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 
 - (NSString *)displayLyricText:(NSString *)text {
     if (!self.romanEnabled) return text;
+    // Aa on: English letters only, replacing the original line.
+    // Aa off (above): original script. Lines with nothing to
+    // romanise keep their original text either way.
     NSString *roman = YTKACERomanisedLyrics(text);
-    return roman.length != 0
-        ? [NSString stringWithFormat:@"%@\n%@", text, roman] : text;
+    return roman.length != 0 ? roman : text;
 }
 
 - (void)toggleLyrics {
