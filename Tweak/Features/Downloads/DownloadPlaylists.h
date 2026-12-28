@@ -69,6 +69,12 @@ FOUNDATION_EXPORT void YTKACEPostDownloadLibraryChanged(void);
 
 // Thumbnail ("thumb", 16:9), "duration", "channel", "resolution" and "audio"
 // for a downloaded file, loaded off the main thread and cached.
+// YES for audio-only files (songs): anything in Downloads/Audio, an audio
+// file extension wherever it lives, or a file whose cached media info has
+// no video track. Video downloads return NO. This decides the thin
+// Spotify-style mini bar (audio) vs the floating video player (video),
+// including when a mixed queue advances between the two.
+FOUNDATION_EXPORT BOOL YTKACEIsAudioOnlyURL(NSURL * _Nullable URL);
 FOUNDATION_EXPORT NSDictionary * _Nullable YTKACECachedMediaInfo(NSURL *URL);
 FOUNDATION_EXPORT void YTKACELoadMediaInfo(NSURL *URL, void (^completion)(NSDictionary *info));
 // Drops the cached thumb/metadata for one file (e.g. after its cover
