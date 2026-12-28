@@ -346,11 +346,91 @@ NSArray<NSDictionary *> *YTKACEParseLyrics(NSDictionary *lyrics) {
 }
 
 
+// Returns YES for scripts the Aa toggle romanises. Malayalam has a
+// hand-written table below; the rest go through NSStringTransformToLatin
+// with a letter-table fallback so no native character is ever left behind.
+static BOOL YTKACEIsRomanisableScript(unichar c) {
+    return (c >= 0x0900 && c <= 0x097F) || // Devanagari (Hindi)
+           (c >= 0x0980 && c <= 0x09FF) || // Bengali
+           (c >= 0x0A00 && c <= 0x0A7F) || // Gurmukhi (Punjabi)
+           (c >= 0x0A80 && c <= 0x0AFF) || // Gujarati
+           (c >= 0x0B00 && c <= 0x0B7F) || // Odia
+           (c >= 0x0B80 && c <= 0x0BFF) || // Tamil
+           (c >= 0x0C00 && c <= 0x0C7F) || // Telugu
+           (c >= 0x0C80 && c <= 0x0CFF) || // Kannada
+           (c >= 0x0D00 && c <= 0x0D7F) || // Malayalam
+           (c >= 0x0600 && c <= 0x06FF) || // Arabic / Urdu
+           (c >= 0x0750 && c <= 0x077F) ||
+           (c >= 0x08A0 && c <= 0x08FF) ||
+           (c >= 0xFB50 && c <= 0xFDFF) ||
+           (c >= 0xFE70 && c <= 0xFEFF);
+}
+
+static BOOL YTKACEContainsRomanisableScript(NSString *text) {
+    for (NSUInteger i = 0; i < text.length; i++) {
+        if (YTKACEIsRomanisableScript([text characterAtIndex:i])) return YES;
+    }
+    return NO;
+}
+
+// Last-resort letter map for anything NSStringTransformToLatin leaves
+// unconverted (mainly Urdu/Arabic letters and Indic signs), so a line
+// can never come back still written in its original script.
+static NSString *YTKACEScrubRemainingScript(NSString *text) {
+    static NSDictionary<NSNumber *, NSString *> *letters;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        letters = @{
+            @0x0627:@"a", @0x0622:@"aa", @0x0623:@"a", @0x0625:@"i",
+            @0x0626:@"y", @0x0624:@"w", @0x0621:@"", @0x0628:@"b",
+            @0x067E:@"p", @0x062A:@"t", @0x0679:@"t", @0x062B:@"s",
+            @0x062C:@"j", @0x0686:@"ch", @0x062D:@"h", @0x062E:@"kh",
+            @0x062F:@"d", @0x0688:@"d", @0x0630:@"z", @0x0631:@"r",
+            @0x0691:@"r", @0x0632:@"z", @0x0698:@"zh", @0x0633:@"s",
+            @0x0634:@"sh", @0x0635:@"s", @0x0636:@"z", @0x0637:@"t",
+            @0x0638:@"z", @0x0639:@"", @0x063A:@"gh", @0x0641:@"f",
+            @0x0642:@"q", @0x0643:@"k", @0x06A9:@"k", @0x06AF:@"g",
+            @0x0644:@"l", @0x0645:@"m", @0x0646:@"n", @0x06BA:@"n",
+            @0x0648:@"o", @0x06C1:@"h", @0x06BE:@"h", @0x0629:@"h",
+            @0x06CC:@"y", @0x064A:@"y", @0x06D2:@"e", @0x0649:@"a",
+            @0x064E:@"a", @0x064F:@"u", @0x0650:@"i", @0x0651:@"",
+            @0x0652:@"", @0x0670:@"aa", @0x0640:@"", @0x06D4:@"e",
+            @0x0660:@"0", @0x0661:@"1", @0x0662:@"2", @0x0663:@"3",
+            @0x0664:@"4", @0x0665:@"5", @0x0666:@"6", @0x0667:@"7",
+            @0x0668:@"8", @0x0669:@"9", @0x06F0:@"0", @0x06F1:@"1",
+            @0x06F2:@"2", @0x06F3:@"3", @0x06F4:@"4", @0x06F5:@"5",
+            @0x06F6:@"6", @0x06F7:@"7", @0x06F8:@"8", @0x06F9:@"9"
+        };
+    });
+    NSMutableString *out = [NSMutableString string];
+    for (NSUInteger i = 0; i < text.length; i++) {
+        unichar c = [text characterAtIndex:i];
+        if (!YTKACEIsRomanisableScript(c)) {
+            [out appendString:[NSString stringWithCharacters:&c length:1]];
+            continue;
+        }
+        NSString *mapped = letters[@(c)];
+        if (mapped != nil) { [out appendString:mapped]; continue; }
+        // Indic digits in any block sit at offset 0x66-0x6F / 0x6E-0x77
+        // style positions; the low nibble is the digit for the common
+        // blocks, otherwise drop combining marks rather than leak script.
+        NSUInteger block = c & 0xFF80;
+        if ((c & 0x7F) >= 0x66 && (c & 0x7F) <= 0x6F &&
+            block >= 0x0900 && block <= 0x0D00) {
+            [out appendFormat:@"%lu", (unsigned long)((c & 0x7F) - 0x66)];
+        }
+        // Anything else still in a native block is a combining sign the
+        // transform already accounted for; never emit it raw.
+    }
+    return out;
+}
+
 NSString *YTKACERomanisedMalayalam(NSString *text) {
     if (text.length == 0) return nil;
     static NSDictionary<NSNumber *, NSString *> *stems;
     static NSDictionary<NSNumber *, NSString *> *vowels;
     static NSDictionary<NSNumber *, NSString *> *signs;
+    static NSDictionary<NSNumber *, NSString *> *trailing;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         stems = @{
@@ -363,21 +443,36 @@ NSString *YTKACERomanisedMalayalam(NSString *text) {
             @0x0D2E:@"m", @0x0D2F:@"y", @0x0D30:@"r", @0x0D32:@"l",
             @0x0D35:@"v", @0x0D36:@"sh", @0x0D37:@"sh", @0x0D38:@"s",
             @0x0D39:@"h", @0x0D33:@"l", @0x0D34:@"zh", @0x0D31:@"r",
-            @0x0D29:@"n", @0x0D3A:@"k"
+            @0x0D29:@"n", @0x0D3A:@"t"
         };
         vowels = @{
             @0x0D05:@"a", @0x0D06:@"aa", @0x0D07:@"i", @0x0D08:@"ee",
-            @0x0D09:@"u", @0x0D0A:@"oo", @0x0D0B:@"ru", @0x0D0E:@"e",
-            @0x0D0F:@"ae", @0x0D10:@"ai", @0x0D12:@"o", @0x0D13:@"o",
-            @0x0D14:@"au", @0x0D60:@"ru", @0x0D61:@"lu"
+            @0x0D09:@"u", @0x0D0A:@"oo", @0x0D0B:@"ru", @0x0D0C:@"lu",
+            @0x0D0E:@"e", @0x0D0F:@"ae", @0x0D10:@"ai", @0x0D12:@"o",
+            @0x0D13:@"o", @0x0D14:@"au", @0x0D60:@"ru", @0x0D61:@"lu"
         };
+        // Dependent vowel signs only. Anusvara/visarga live in `trailing`
+        // so they append AFTER the vowel instead of replacing it
+        // (കാം = kaam, not km; കം = kam, not km).
         signs = @{
             @0x0D3E:@"aa", @0x0D3F:@"i", @0x0D40:@"ee", @0x0D41:@"u",
-            @0x0D42:@"oo", @0x0D43:@"ru", @0x0D46:@"e", @0x0D47:@"ae",
-            @0x0D48:@"ai", @0x0D4A:@"o", @0x0D4B:@"o", @0x0D4C:@"au",
-            @0x0D57:@"au", @0x0D02:@"m", @0x0D03:@"h", @0x0D01:@"m"
+            @0x0D42:@"oo", @0x0D43:@"ru", @0x0D44:@"ru", @0x0D46:@"e",
+            @0x0D47:@"ae", @0x0D48:@"ai", @0x0D4A:@"o", @0x0D4B:@"o",
+            @0x0D4C:@"au", @0x0D57:@"au", @0x0D62:@"lu", @0x0D63:@"lu"
+        };
+        trailing = @{
+            @0x0D01:@"m", @0x0D02:@"m", @0x0D03:@"h", @0x0D3B:@"",
+            @0x0D3C:@"", @0x0D3D:@"'", @0x0D4E:@"r"
         };
     });
+    // Compose decomposed two-part vowel signs some lyric sources use:
+    // െ+ാ = ൊ (o), േ+ാ = ോ (o), െ+ൗ = ൌ (au).
+    text = [text stringByReplacingOccurrencesOfString:@"\u0D46\u0D3E"
+                                           withString:@"\u0D4A"];
+    text = [text stringByReplacingOccurrencesOfString:@"\u0D47\u0D3E"
+                                           withString:@"\u0D4B"];
+    text = [text stringByReplacingOccurrencesOfString:@"\u0D46\u0D57"
+                                           withString:@"\u0D4C"];
     NSMutableString *out = [NSMutableString string];
     BOOL found = NO;
     for (NSUInteger i = 0; i < text.length; i++) {
@@ -386,10 +481,11 @@ NSString *YTKACERomanisedMalayalam(NSString *text) {
         if (stem != nil) {
             found = YES;
             unichar next = i + 1 < text.length ? [text characterAtIndex:i + 1] : 0;
-            if (next == 0x0D4D) { // virama: no inherent vowel
+            if (next == 0x0D4D) { // virama: conjunct or chillu, no vowel
                 [out appendString:stem];
                 i++;
-                // Chillu / ZWJ after virama adds nothing.
+                // Old-style chillu: consonant + virama + ZWJ. ZWNJ marks
+                // an explicit virama. Either way nothing more to emit.
                 if (i + 1 < text.length) {
                     unichar after = [text characterAtIndex:i + 1];
                     if (after == 0x200D || after == 0x200C) i++;
@@ -402,12 +498,33 @@ NSString *YTKACERomanisedMalayalam(NSString *text) {
                 [out appendString:stem];
                 [out appendString:@"a"];
             }
+            // Trailing anusvara/visarga/etc. after the syllable.
+            while (i + 1 < text.length &&
+                   trailing[@([text characterAtIndex:i + 1])] != nil) {
+                i++;
+                [out appendString:trailing[@([text characterAtIndex:i])]];
+            }
             continue;
         }
         NSString *vowel = vowels[@(c)];
         if (vowel != nil) {
             found = YES;
             [out appendString:vowel];
+            while (i + 1 < text.length &&
+                   trailing[@([text characterAtIndex:i + 1])] != nil) {
+                i++;
+                [out appendString:trailing[@([text characterAtIndex:i])]];
+            }
+            continue;
+        }
+        if (signs[@(c)] != nil) { // standalone vowel sign
+            found = YES;
+            [out appendString:signs[@(c)]];
+            continue;
+        }
+        if (trailing[@(c)] != nil) {
+            found = YES;
+            [out appendString:trailing[@(c)]];
             continue;
         }
         if (c >= 0x0D66 && c <= 0x0D6F) { // Malayalam digits
@@ -415,68 +532,78 @@ NSString *YTKACERomanisedMalayalam(NSString *text) {
             [out appendFormat:@"%d", (int)(c - 0x0D66)];
             continue;
         }
-        switch (c) { // chillu letters
+        switch (c) { // chillu letters and traditional number signs
             case 0x0D7A: [out appendString:@"n"]; found = YES; continue;
             case 0x0D7B: [out appendString:@"n"]; found = YES; continue;
             case 0x0D7C: [out appendString:@"r"]; found = YES; continue;
             case 0x0D7D: [out appendString:@"l"]; found = YES; continue;
             case 0x0D7E: [out appendString:@"l"]; found = YES; continue;
             case 0x0D7F: [out appendString:@"k"]; found = YES; continue;
+            case 0x0D70: [out appendString:@"10"]; found = YES; continue;
+            case 0x0D71: [out appendString:@"100"]; found = YES; continue;
+            case 0x0D72: [out appendString:@"1000"]; found = YES; continue;
+            case 0x0D73: [out appendString:@"1/4"]; found = YES; continue;
+            case 0x0D74: [out appendString:@"1/2"]; found = YES; continue;
+            case 0x0D75: [out appendString:@"3/4"]; found = YES; continue;
+            case 0x0D76: [out appendString:@"1/16"]; found = YES; continue;
+            case 0x0D77: [out appendString:@"1/8"]; found = YES; continue;
+            case 0x0D78: [out appendString:@"3/16"]; found = YES; continue;
+            case 0x0D79: found = YES; continue; // date mark
             case 0x0D4D: case 0x200D: case 0x200C: continue;
             default: break;
         }
-        if (c >= 0x0D00 && c <= 0x0D7F) { found = YES; continue; }
+        if (c >= 0x0D00 && c <= 0x0D7F) {
+            // Unassigned/reserved Malayalam code point: mark found and
+            // drop it rather than leaking native script into the result.
+            found = YES;
+            continue;
+        }
         [out appendString:[NSString stringWithCharacters:&c length:1]];
     }
     if (!found) return nil;
     NSString *result = [out stringByTrimmingCharactersInSet:
         NSCharacterSet.whitespaceCharacterSet];
-    if (result.length != 0) {
-        result = [[[result substringToIndex:1] uppercaseString]
-            stringByAppendingString:[result substringFromIndex:1]];
-    }
     return result.length != 0 ? result : nil;
 }
 
 NSString *YTKACERomanisedLyrics(NSString *text) {
     if (text.length == 0) return nil;
+    if (!YTKACEContainsRomanisableScript(text)) return nil;
     // Malayalam keeps the familiar custom spelling (Ethu kaari raavilum).
-    NSString *malayalam = YTKACERomanisedMalayalam(text);
-    if (malayalam != nil) return malayalam;
-    // Other scripts in Joshua's library: Devanagari (Hindi), Bengali,
-    // Gurmukhi (Punjabi), Gujarati, Odia, Tamil, Telugu, Kannada, and
-    // Arabic (Urdu). Transliteration is on-device; no network, no key.
-    BOOL found = NO;
-    for (NSUInteger i = 0; i < text.length; i++) {
-        unichar c = [text characterAtIndex:i];
-        if ((c >= 0x0900 && c <= 0x097F) || // Devanagari
-            (c >= 0x0980 && c <= 0x09FF) || // Bengali
-            (c >= 0x0A00 && c <= 0x0A7F) || // Gurmukhi
-            (c >= 0x0A80 && c <= 0x0AFF) || // Gujarati
-            (c >= 0x0B00 && c <= 0x0B7F) || // Odia
-            (c >= 0x0B80 && c <= 0x0BFF) || // Tamil
-            (c >= 0x0C00 && c <= 0x0C7F) || // Telugu
-            (c >= 0x0C80 && c <= 0x0CFF) || // Kannada
-            (c >= 0x0600 && c <= 0x06FF) || // Arabic / Urdu
-            (c >= 0x0750 && c <= 0x077F) ||
-            (c >= 0xFB50 && c <= 0xFDFF) ||
-            (c >= 0xFE70 && c <= 0xFEFF)) {
-            found = YES;
+    // Run it first even on mixed lines, then romanise whatever other
+    // script remains in the same line instead of returning it raw.
+    NSString *result = YTKACERomanisedMalayalam(text) ?: text;
+    if (YTKACEContainsRomanisableScript(result)) {
+        NSString *latin = [result stringByApplyingTransform:NSStringTransformToLatin
+                                                    reverse:NO];
+        if (latin.length != 0) result = latin;
+    }
+    if (YTKACEContainsRomanisableScript(result)) {
+        // Transform left something behind (common for Urdu): second
+        // pass, then the letter-table scrub guarantees no native
+        // character survives into the displayed line.
+        NSString *latin = [result stringByApplyingTransform:NSStringTransformToLatin
+                                                    reverse:NO];
+        if (latin.length != 0) result = latin;
+        result = YTKACEScrubRemainingScript(result);
+    }
+    // Plain English letters are easier to sing along to than diacritics
+    // (aa not ā, sh not ṣ), so strip the marks transliteration adds.
+    NSString *plain = [result stringByApplyingTransform:NSStringTransformStripDiacritics
+                                                reverse:NO];
+    if (plain.length != 0) result = plain;
+    result = [result stringByTrimmingCharactersInSet:
+        NSCharacterSet.whitespaceCharacterSet];
+    if (result.length == 0) return nil;
+    // Capitalise the first letter, wherever it sits.
+    for (NSUInteger i = 0; i < result.length; i++) {
+        unichar c = [result characterAtIndex:i];
+        if ([NSCharacterSet.letterCharacterSet characterIsMember:c]) {
+            result = [[result substringToIndex:i] stringByAppendingString:
+                [[[result substringWithRange:NSMakeRange(i, 1)] uppercaseString]
+                    stringByAppendingString:[result substringFromIndex:i + 1]]];
             break;
         }
     }
-    if (!found) return nil;
-    NSString *latin = [text stringByApplyingTransform:NSStringTransformToLatin
-                                               reverse:NO];
-    if (latin.length == 0) return nil;
-    // Plain English letters are easier to sing along to than diacritics
-    // (aa not ā, sh not ṣ), so strip the marks transliteration adds.
-    NSString *plain = [latin stringByApplyingTransform:NSStringTransformStripDiacritics
-                                                reverse:NO];
-    NSString *result = [(plain.length != 0 ? plain : latin)
-        stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-    if (result.length == 0 || [result isEqualToString:text]) return nil;
-    result = [[[result substringToIndex:1] uppercaseString]
-        stringByAppendingString:[result substringFromIndex:1]];
     return result;
 }
