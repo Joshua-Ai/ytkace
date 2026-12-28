@@ -5,6 +5,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import <dlfcn.h>
 #import "../Downloads/DownloadLog.h"
+#import "../Downloads/YTKACEDownloadPlayerController.h"
 
 static IMP OriginalPlayableInBackground;
 static IMP OriginalMLPlayableInBackground;
@@ -66,6 +67,14 @@ static void YTKACEFixNowPlayingParent(void) {
 }
 
 static void YTKACESetNowPlaying(id center, SEL selector, NSDictionary *info) {
+    // A downloaded song that should be playing owns the lock-screen
+    // player: YouTube clearing/replacing Now Playing on lock must not
+    // kill it. Explicit stop/pause turns the guard off first.
+    if (YTKACEDownloadNowPlayingGuard(info)) {
+        YTKACEDebugLog(@"nowplaying", @"blocked foreign now playing %@",
+                       info == nil ? @"(clear)" : info[MPMediaItemPropertyTitle]);
+        return;
+    }
     if (info != nil) dispatch_async(dispatch_get_main_queue(), ^{ YTKACEFixNowPlayingParent(); });
     if (YTKACEAppActive && YTKACEFeatureEnabled(YTKACEBackgroundPlaybackKey)) {
         @synchronized ([MPNowPlayingInfoCenter class]) {
