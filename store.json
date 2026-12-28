@@ -17,44 +17,44 @@
       "category": "entertainment",
       "screenshots": [
         {
-          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/music-downloads-v2.png",
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/music-downloads-v3.png",
           "width": 900,
-          "height": 1350
+          "height": 1853
         },
         {
-          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/synced-lyrics-v2.png",
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/synced-lyrics-v3.png",
           "width": 900,
-          "height": 1350
+          "height": 1853
         },
         {
-          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/mini-bar-v2.png",
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/romanised-lyrics-v3.png",
           "width": 900,
-          "height": 1350
+          "height": 1853
         },
         {
-          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/search-arrange-v2.png",
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/downloads-home-v3.png",
           "width": 900,
-          "height": 1350
+          "height": 1853
         },
         {
-          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/library-tools-v2.png",
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/playlist-tools-v3.png",
           "width": 900,
-          "height": 1350
+          "height": 1853
         }
       ],
       "screenshotURLs": [
-        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/music-downloads-v2.png",
-        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/synced-lyrics-v2.png",
-        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/mini-bar-v2.png",
-        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/search-arrange-v2.png",
-        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/library-tools-v2.png"
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/music-downloads-v3.png",
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/synced-lyrics-v3.png",
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/romanised-lyrics-v3.png",
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/downloads-home-v3.png",
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/playlist-tools-v3.png"
       ],
       "versions": [
         {
           "version": "21.51.25",
           "buildVersion": "21.51.25",
           "date": "2026-12-28T17:51:52Z",
-          "localizedDescription": "Enhanced version v1.24\n\nNew\n• Download progress on your lock screen with Live Activity — title, stage and percentage, green tick when done\n• Open in YTKACE Safari extension is back — open YouTube links from Safari straight in the app\n\nNote\n• This version uses two extra App IDs when signing (Live Activity + Safari extension)",
+          "localizedDescription": "Enhanced version v1.24\n\nNew\n\u2022 Download progress on your lock screen with Live Activity \u2014 title, stage and percentage, green tick when done\n\u2022 Open in YTKACE Safari extension is back \u2014 open YouTube links from Safari straight in the app\n\nNote\n\u2022 This version uses two extra App IDs when signing (Live Activity + Safari extension)",
           "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.24.0/YTKACE-music-ios17.ipa",
           "size": 145888161,
           "minOSVersion": "17.0"
@@ -63,7 +63,7 @@
           "version": "21.51.24",
           "buildVersion": "21.51.24",
           "date": "2026-12-28T15:15:34Z",
-          "localizedDescription": "Enhanced version v1.23\n\nImprovements\n• Song names and artists cleaned up for all your songs — featured artists added, film/series brackets removed\n• Export your song list from Downloads view options → Tools\n• Find and remove duplicate songs from Downloads view options → Tools\n• Notification when a download finishes while the app is in the background",
+          "localizedDescription": "Enhanced version v1.23\n\nImprovements\n\u2022 Song names and artists cleaned up for all your songs \u2014 featured artists added, film/series brackets removed\n\u2022 Export your song list from Downloads view options \u2192 Tools\n\u2022 Find and remove duplicate songs from Downloads view options \u2192 Tools\n\u2022 Notification when a download finishes while the app is in the background",
           "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.23.0/YTKACE-music-ios17.ipa",
           "size": 145799436,
           "minOSVersion": "17.0"
@@ -72,7 +72,7 @@
           "version": "21.51.22",
           "buildVersion": "21.51.22",
           "date": "2026-12-28T11:45:13Z",
-          "localizedDescription": "Enhanced version v1.21\n\nFixes\n• Lock screen now shows the same clean song name and artist as in the app\n• Locking your phone no longer kills the song or removes it from the lock screen player\n• Editing a song's name or cover updates the lock screen straight away",
+          "localizedDescription": "Enhanced version v1.21\n\nFixes\n\u2022 Lock screen now shows the same clean song name and artist as in the app\n\u2022 Locking your phone no longer kills the song or removes it from the lock screen player\n\u2022 Editing a song's name or cover updates the lock screen straight away",
           "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.21.0/YTKACE-music-ios17.ipa",
           "size": 145791782,
           "minOSVersion": "17.0"
@@ -81,7 +81,7 @@
           "version": "21.51.21",
           "buildVersion": "21.51.21",
           "date": "2026-12-28T02:21:50Z",
-          "localizedDescription": "Enhanced version v1.20\n\nNew\n• Merged upstream YTKACE v1.3.2 by itzzace\n• Queue while casting — Play next and Play last now go to the TV's queue\n• Audio Quality for downloads — choose Ask, Best, Medium or Low for smaller music files\n• Remove Membership Card option under videos\n• Swipe Speed Step — change hold speed by 0.25x or 0.5x per step\n\nImprovements\n• Playlist downloads now retry pages and songs that fail, so fewer songs go missing\n\nFixes\n• Glass tab bar no longer shows too big or too high\n• YouTube's top player buttons work again next to YTKACE's\n• DeArrow titles appear in the right place\n• Watch Later rows are properly black with OLED\n• Community posts with vertical videos are no longer treated as Shorts",
+          "localizedDescription": "Enhanced version v1.20\n\nNew\n\u2022 Merged upstream YTKACE v1.3.2 by itzzace\n\u2022 Queue while casting \u2014 Play next and Play last now go to the TV's queue\n\u2022 Audio Quality for downloads \u2014 choose Ask, Best, Medium or Low for smaller music files\n\u2022 Remove Membership Card option under videos\n\u2022 Swipe Speed Step \u2014 change hold speed by 0.25x or 0.5x per step\n\nImprovements\n\u2022 Playlist downloads now retry pages and songs that fail, so fewer songs go missing\n\nFixes\n\u2022 Glass tab bar no longer shows too big or too high\n\u2022 YouTube's top player buttons work again next to YTKACE's\n\u2022 DeArrow titles appear in the right place\n\u2022 Watch Later rows are properly black with OLED\n\u2022 Community posts with vertical videos are no longer treated as Shorts",
           "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.20.0/YTKACE-music-ios17.ipa",
           "size": 145789160,
           "minOSVersion": "17.0"
@@ -90,7 +90,7 @@
           "version": "21.51.19",
           "buildVersion": "21.51.19",
           "date": "2026-12-28T01:47:12Z",
-          "localizedDescription": "Enhanced version v1.18\n\nFixes\n• Malayalam romanised lyrics now convert every word — no lines left in Malayalam script\n• Mixed-language lines romanise fully too\n\nImprovements\n• Renamed to YTKACE Enhanced",
+          "localizedDescription": "Enhanced version v1.18\n\nFixes\n\u2022 Malayalam romanised lyrics now convert every word \u2014 no lines left in Malayalam script\n\u2022 Mixed-language lines romanise fully too\n\nImprovements\n\u2022 Renamed to YTKACE Enhanced",
           "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.18.0/YTKACE-music-ios17.ipa",
           "size": 145766882,
           "minOSVersion": "17.0"
@@ -99,7 +99,7 @@
           "version": "21.51.18",
           "buildVersion": "21.51.18",
           "date": "2026-12-27T18:51:21Z",
-          "localizedDescription": "Music version v1.17\n\nImprovements\n• Romanised lyrics (Aa button) now work for more languages, not just Malayalam\n• Hindi, Punjabi, Tamil, Telugu, Kannada, Bengali, Gujarati, Odia and Urdu lyrics can show English letters underneath",
+          "localizedDescription": "Music version v1.17\n\nImprovements\n\u2022 Romanised lyrics (Aa button) now work for more languages, not just Malayalam\n\u2022 Hindi, Punjabi, Tamil, Telugu, Kannada, Bengali, Gujarati, Odia and Urdu lyrics can show English letters underneath",
           "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.17.0/YTKACE-music-ios17.ipa",
           "size": 145760763,
           "minOSVersion": "17.0"
