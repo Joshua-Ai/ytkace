@@ -7,10 +7,10 @@ A music-friendly fork of [YTKACE](https://github.com/itzzace/ytkace) by **itzzac
 Add this source once, then updates arrive in place:
 
 ```
-https://raw.githubusercontent.com/Joshua-Ai/ytkace/main/store.json
+https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/store.json
 ```
 
-SideStore → Sources → + → paste the link → install **YTKACE Enhanced**. Requires iOS 17 or newer. Every release is also on the [Releases page](https://github.com/Joshua-Ai/ytkace/releases) with its IPA and changelog.
+SideStore → Sources → + → paste the link → install **YTKACE Enhanced**. Requires iOS 17 or newer. Every release is also on the [Releases page](https://github.com/Joshua-Ai/ytkace-enhanced/releases) with its IPA and changelog.
 
 > Note: the optional "Open in YTKACE" Safari extension from upstream is omitted in these builds. Everything else is included, and your existing downloads are kept across updates.
 
