@@ -130,14 +130,8 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
     self.thumbWidth.constant = audio ? 56.0 : 128.0;
     self.thumbHeight.constant = audio ? 56.0 : 72.0;
     if (audio) {
-        NSDictionary *parsed = YTKACECleanMusicMetadata(
-            YTKACEMusicTitleForURL(URL), nil);
-        self.title.text = parsed[@"title"] ?: YTKACEMusicTitleForURL(URL);
+        self.title.text = YTKACEMusicTitleForURL(URL);
         NSString *artist = YTKACEMusicArtistForURL(URL);
-        if (parsed[@"artist"] != nil &&
-            ![parsed[@"title"] isEqualToString:YTKACEMusicTitleForURL(URL)]) {
-            artist = parsed[@"artist"];
-        }
         self.channel.text = artist;
         self.channel.hidden = artist.length == 0;
     } else {
