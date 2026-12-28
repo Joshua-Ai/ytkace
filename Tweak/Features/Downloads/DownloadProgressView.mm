@@ -3,6 +3,7 @@
 #import "../../Runtime/Localization.h"
 #import "../../UI/Notice.h"
 #import "DownloadLog.h"
+#import "LiveActivityBridge.h"
 
 #import <UIKit/UIKit.h>
 #import <UserNotifications/UserNotifications.h>
@@ -510,6 +511,7 @@ NSNotificationName const YTKACEDownloadJobsDidChangeNotification = @"YTKACEDownl
         [self renderItem:item];
         [self layoutCard];
         [self loadThumbnailForItem:item];
+        YTKACELiveActivityJobBegan(identifier, item.title);
         [self postChange];
     });
 }
@@ -533,6 +535,7 @@ NSNotificationName const YTKACEDownloadJobsDidChangeNotification = @"YTKACEDownl
         item.downloadedBytes = sameStage ? MAX(item.downloadedBytes, nextBytes) : nextBytes;
         item.totalBytes = MAX(totalBytes, 0);
         if ([self.visibleIdentifier isEqualToString:identifier]) [self renderItem:item];
+        YTKACELiveActivityJobUpdated(identifier, item.stage, item.progress);
         [self postChange];
     });
 }
@@ -555,14 +558,15 @@ NSNotificationName const YTKACEDownloadJobsDidChangeNotification = @"YTKACEDownl
             self.visibleIdentifier = identifier;
             self.userHidden = NO;
             [self renderItem:item];
+            YTKACELiveActivityJobFinished(identifier, NO, item.stage);
             [self postChange];
             return;
         }
         if ([self.visibleIdentifier isEqualToString:identifier]) [self renderItem:item];
         [self postChange];
-        // No Live Activity is possible from an injected tweak (that
-        // needs a widget extension this app does not have), so a
-        // completion notification is the lock-screen fallback.
+        YTKACELiveActivityJobFinished(identifier, success, item.stage);
+        // Completion notification as well, for when Live Activities are
+        // turned off in Settings.
         if (success && UIApplication.sharedApplication.applicationState !=
                 UIApplicationStateActive) {
             UNUserNotificationCenter *center =

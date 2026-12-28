@@ -1032,6 +1032,7 @@ This requires a YouTube restart to take effect.";
 "%lu downloading" = "%lu downloading";
 "%lu failed" = "%lu failed";
 "Downloading" = "Downloading";
+"Downloading %lu items" = "Downloading %lu items";
 "All" = "All";
 "AI CHANNELS" = "AI CHANNELS";
 "Hide AI Channels" = "Hide AI Channels";

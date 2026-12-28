@@ -75,6 +75,35 @@ with open(sys.argv[2], "wb") as handle:
 PY
 fi
 
+# Optional download Live Activity widget extension + helper dylib
+# (Scripts/build-live-activity.sh, macOS only). Costs one extra App ID
+# when SideStore signs it; Joshua approved that.
+if [[ -n "${LIVE_ACTIVITY_DIR:-}" ]]; then
+  test -f "$LIVE_ACTIVITY_DIR/YTKACELiveActivity.appex/Info.plist"
+  test -f "$LIVE_ACTIVITY_DIR/YTKACELiveActivityHelper.dylib"
+  EXTENSION="$APP/PlugIns/YTKACELiveActivity.appex"
+  mkdir -p "$APP/PlugIns"
+  rm -rf "$EXTENSION"
+  cp -R "$LIVE_ACTIVITY_DIR/YTKACELiveActivity.appex" "$EXTENSION"
+  cp "$LIVE_ACTIVITY_DIR/YTKACELiveActivityHelper.dylib" "$APP/Frameworks/"
+  python3 - "$APP/Info.plist" "$EXTENSION/Info.plist" <<'PYEOF'
+import plistlib
+import sys
+with open(sys.argv[1], "rb") as handle:
+    app = plistlib.load(handle)
+with open(sys.argv[2], "rb") as handle:
+    ext = plistlib.load(handle)
+ext["CFBundleIdentifier"] = app["CFBundleIdentifier"] + ".YTKACELiveActivity"
+ext["CFBundleShortVersionString"] = app["CFBundleShortVersionString"]
+ext["CFBundleVersion"] = app["CFBundleVersion"]
+with open(sys.argv[2], "wb") as handle:
+    plistlib.dump(ext, handle)
+app["NSSupportsLiveActivities"] = True
+with open(sys.argv[1], "wb") as handle:
+    plistlib.dump(app, handle, fmt=plistlib.FMT_BINARY)
+PYEOF
+fi
+
 bash "$ROOT/Scripts/sign-bundle.sh" "$APP"
 
 mkdir -p "$(dirname "$OUTPUT")"

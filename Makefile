@@ -37,6 +37,7 @@ YTKACE_FILES = \
 	Tweak/Features/Downloads/Lyrics.mm \
 	Tweak/Features/Downloads/DownloadLog.mm \
 	Tweak/Features/Downloads/DownloadProgressView.mm \
+	Tweak/Features/Downloads/LiveActivityBridge.mm \
 	Tweak/Features/Downloads/DownloadCoordinator.mm \
 	Tweak/Features/Downloads/DownloadSponsor.mm \
 	Tweak/Features/Downloads/DownloadHooks.mm \

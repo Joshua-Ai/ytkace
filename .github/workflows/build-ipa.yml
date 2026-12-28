@@ -3,7 +3,7 @@ name: IPA
 on:
   push:
     branches: [music-downloads]
-    paths: ['Tweak/**', 'Makefile', '.github/workflows/build-ipa.yml', '.github/workflows/build-deb.yml']
+    paths: ['Tweak/**', 'LiveActivity/**', 'Scripts/build-live-activity.sh', 'Scripts/sideload-repack.sh', 'Makefile', '.github/workflows/build-ipa.yml', '.github/workflows/build-deb.yml']
   workflow_dispatch:
     inputs:
       ipa_url:
@@ -23,6 +23,18 @@ permissions:
 jobs:
   build:
     uses: ./.github/workflows/build-deb.yml
+
+  live-activity:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build Live Activity extension and helper
+        run: bash Scripts/build-live-activity.sh live-activity-out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: YTKACE-live-activity
+          path: live-activity-out
+          if-no-files-found: error
 
   plan:
     runs-on: ubuntu-latest
@@ -47,7 +59,7 @@ jobs:
           PY
 
   package:
-    needs: [build, plan]
+    needs: [build, plan, live-activity]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -60,6 +72,11 @@ jobs:
         with:
           name: YTKACE-deb-rootless
           path: packages
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: YTKACE-live-activity
+          path: live-activity-out
 
       - uses: levibostian/action-hide-sensitive-inputs@v1
 
@@ -113,7 +130,7 @@ jobs:
           else
             output="YTKACE_${tweak_version}_YouTube_${youtube_version}.ipa"
           fi
-          bash Scripts/sideload-repack.sh YouTube.ipa deb-root/var/jb/Library/MobileSubstrate/DynamicLibraries/YTKACE.dylib "$output"
+          LIVE_ACTIVITY_DIR="$PWD/live-activity-out" bash Scripts/sideload-repack.sh YouTube.ipa deb-root/var/jb/Library/MobileSubstrate/DynamicLibraries/YTKACE.dylib "$output"
           bash Tools/verify-artifacts.sh deb-root/var/jb/Library/MobileSubstrate/DynamicLibraries/YTKACE.dylib "$output"
           echo "ipa=$output" >> "$GITHUB_OUTPUT"
 
