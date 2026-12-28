@@ -51,6 +51,15 @@
       ],
       "versions": [
         {
+          "version": "21.51.25",
+          "buildVersion": "21.51.25",
+          "date": "2026-12-28T17:51:52Z",
+          "localizedDescription": "Enhanced version v1.24\n\nNew\n• Download progress on your lock screen with Live Activity — title, stage and percentage, green tick when done\n• Open in YTKACE Safari extension is back — open YouTube links from Safari straight in the app\n\nNote\n• This version uses two extra App IDs when signing (Live Activity + Safari extension)",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.24.0/YTKACE-music-ios17.ipa",
+          "size": 145888161,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "21.51.24",
           "buildVersion": "21.51.24",
           "date": "2026-12-28T15:15:34Z",
