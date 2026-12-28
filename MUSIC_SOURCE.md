@@ -1,7 +1,7 @@
 # YTKACE Music SideStore source
 
 Add in SideStore: Sources -> + -> 
-https://raw.githubusercontent.com/Joshua-Ai/ytkace/main/store.json
+https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/store.json
 
 ## Future update process
 1. Make changes on `music-downloads`, push, dispatch `build-ipa.yml` (iOS 17+ base).
