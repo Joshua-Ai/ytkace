@@ -434,12 +434,12 @@ static void YTKACEBackfillOne(NSURL *fileURL, BOOL *didNetwork) {
         YTKACEStoredChannelName(fileURL));
     NSMutableDictionary *metadata = [NSMutableDictionary dictionary];
     for (NSString *key in @[@"title", @"artist", @"album", @"cover"]) {
-        if (stored[key].length != 0) metadata[key] = stored[key];
+        if ([stored[key] length] != 0) metadata[key] = stored[key];
     }
     // Cleaned title wins; cleaned artist fills gaps (featured artists
     // from iTunes below replace it on a confident match).
-    if (parsed[@"title"].length != 0) metadata[@"title"] = parsed[@"title"];
-    if (metadata[@"artist"].length == 0 && parsed[@"artist"].length != 0) {
+    if ([parsed[@"title"] length] != 0) metadata[@"title"] = parsed[@"title"];
+    if ([metadata[@"artist"] length] == 0 && [parsed[@"artist"] length] != 0) {
         metadata[@"artist"] = parsed[@"artist"];
     }
     NSString *artist = metadata[@"artist"];
@@ -480,8 +480,8 @@ static void YTKACEBackfillOne(NSURL *fileURL, BOOL *didNetwork) {
     dispatch_semaphore_wait(done,
         dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC));
 
-    if (extra[@"title"].length != 0) metadata[@"title"] = extra[@"title"];
-    if (extra[@"artist"].length != 0) metadata[@"artist"] = extra[@"artist"];
+    if ([extra[@"title"] length] != 0) metadata[@"title"] = extra[@"title"];
+    if ([extra[@"artist"] length] != 0) metadata[@"artist"] = extra[@"artist"];
     metadata[@"clean"] = @"v2";
     NSString *source = coverDone ? coverMark
         : (extra[@"cover"] ?: @"backfill");

@@ -1317,10 +1317,10 @@ referenceSizeForHeaderInSection:(NSInteger)section {
         NSDictionary *meta = YTKACEDisplayMusicMetadata(fileURL);
         NSMutableString *line = [NSMutableString stringWithString:
             meta[@"title"] ?: fileURL.lastPathComponent];
-        if (meta[@"artist"].length != 0) {
+        if ([meta[@"artist"] length] != 0) {
             [line appendFormat:@" — %@", meta[@"artist"]];
         }
-        if (meta[@"album"].length != 0) {
+        if ([meta[@"album"] length] != 0) {
             [line appendFormat:@" (%@)", meta[@"album"]];
         }
         NSString *videoID = YTKACEStoredVideoID(fileURL);
