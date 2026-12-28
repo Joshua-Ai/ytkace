@@ -22,7 +22,9 @@ jobs:
       - name: Try cross-compile helper
         run: |
           SDK=/tmp/sdks/iPhoneOS16.5.sdk
-          /tmp/swift/usr/bin/swiftc -target arm64-apple-ios16.1 -sdk "$SDK" -resource-dir "$SDK/usr/lib/swift" -use-ld=lld -Xcc -I/tmp/swift/usr/lib/clang/15.0.0/include \
+          CLANG_INC=$(echo /tmp/swift/usr/lib/clang/*/include)
+          ls "$CLANG_INC/stdarg.h"
+          /tmp/swift/usr/bin/swiftc -target arm64-apple-ios16.1 -sdk "$SDK" -resource-dir "$SDK/usr/lib/swift" -use-ld=lld -Xcc -I"$CLANG_INC" \
             -module-name YTKACELiveActivityShared -emit-library -O \
             -framework ActivityKit -framework Foundation \
             -o /tmp/YTKACELiveActivityHelper.dylib \
@@ -31,9 +33,11 @@ jobs:
       - name: Try cross-compile widget
         run: |
           SDK=/tmp/sdks/iPhoneOS16.5.sdk
+          CLANG_INC=$(echo /tmp/swift/usr/lib/clang/*/include)
+          ls "$CLANG_INC/stdarg.h"
           mkdir -p /tmp/YTKACELiveActivity.appex
           cp LiveActivity/Info.plist /tmp/YTKACELiveActivity.appex/
-          /tmp/swift/usr/bin/swiftc -target arm64-apple-ios16.1 -sdk "$SDK" -resource-dir "$SDK/usr/lib/swift" -use-ld=lld -Xcc -I/tmp/swift/usr/lib/clang/15.0.0/include \
+          /tmp/swift/usr/bin/swiftc -target arm64-apple-ios16.1 -sdk "$SDK" -resource-dir "$SDK/usr/lib/swift" -use-ld=lld -Xcc -I"$CLANG_INC" \
             -module-name YTKACELiveActivityShared -application-extension -O \
             -framework SwiftUI -framework WidgetKit -framework ActivityKit \
             -Xlinker -e -Xlinker _NSExtensionMain \
