@@ -11,18 +11,18 @@
       "bundleIdentifier": "com.google.ios.youtube",
       "developerName": "itzzace / Joshua",
       "subtitle": "YouTube Enhanced with music-friendly Downloads",
-      "localizedDescription": "YTKACE Enhanced (based on YTKACE 1.3.1 by itzzace) on YouTube 21.51.1 (iOS 17+) with music downloads: square album covers from YouTube Music, clean title/artist, search and Artist/Album sort, Arrange A-Z in playlists, Spotify-style mini bar with previous/play/next and swipe to dismiss.",
+      "localizedDescription": "YTKACE Enhanced (based on YTKACE 1.3.2 by itzzace) on YouTube 21.51.1 (iOS 17+) with music downloads: square album covers from YouTube Music, clean title/artist, search and Artist/Album sort, Arrange A-Z in playlists, Spotify-style mini bar with previous/play/next and swipe to dismiss.",
       "iconURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/ytkace-music-icon.png",
       "tintColor": "FF0000",
       "category": "entertainment",
       "versions": [
         {
-          "version": "21.51.20",
-          "buildVersion": "21.51.20",
-          "date": "2026-12-28T02:15:39Z",
-          "localizedDescription": "Enhanced version v1.19\n\nImprovements\n• Aa button now shows English letters only, replacing the original line\n• Turn Aa off to see the original script again",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.19.0/YTKACE-music-ios17.ipa",
-          "size": 145767157,
+          "version": "21.51.21",
+          "buildVersion": "21.51.21",
+          "date": "2026-12-28T02:21:50Z",
+          "localizedDescription": "Enhanced version v1.20\n\nNew\n• Merged upstream YTKACE v1.3.2 by itzzace\n• Queue while casting — Play next and Play last now go to the TV's queue\n• Audio Quality for downloads — choose Ask, Best, Medium or Low for smaller music files\n• Remove Membership Card option under videos\n• Swipe Speed Step — change hold speed by 0.25x or 0.5x per step\n\nImprovements\n• Playlist downloads now retry pages and songs that fail, so fewer songs go missing\n\nFixes\n• Glass tab bar no longer shows too big or too high\n• YouTube's top player buttons work again next to YTKACE's\n• DeArrow titles appear in the right place\n• Watch Later rows are properly black with OLED\n• Community posts with vertical videos are no longer treated as Shorts",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.20.0/YTKACE-music-ios17.ipa",
+          "size": 145789160,
           "minOSVersion": "17.0"
         },
         {
