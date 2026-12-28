@@ -457,6 +457,26 @@ NSDictionary *YTKACECachedMediaInfo(NSURL *URL) {
     return URL == nil ? nil : [YTKACEMediaInfoCache() objectForKey:YTKACEMediaInfoKey(URL)];
 }
 
+BOOL YTKACEIsAudioOnlyURL(NSURL *URL) {
+    if (URL == nil) return NO;
+    if ([URL.path containsString:@"/Downloads/Audio/"]) return YES;
+    static NSSet<NSString *> *audioExtensions;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        audioExtensions = [NSSet setWithArray:@[
+            @"m4a", @"mp3", @"aac", @"wav", @"flac", @"ogg", @"opus",
+            @"aiff", @"aif", @"caf", @"m4b", @"wma"
+        ]];
+    });
+    if ([audioExtensions containsObject:URL.pathExtension.lowercaseString]) {
+        return YES;
+    }
+    // Audio-only file in a video container (e.g. an .mp4 with no video
+    // track): trust the cached media info when it has been loaded.
+    NSDictionary *info = YTKACECachedMediaInfo(URL);
+    return info != nil && [info[@"audio"] boolValue];
+}
+
 void YTKACELoadMediaInfo(NSURL *URL, void (^completion)(NSDictionary *info)) {
     if (URL == nil) return;
     static NSMutableDictionary<NSString *, NSMutableArray *> *pending;
