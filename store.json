@@ -3,8 +3,8 @@
   "identifier": "com.joshua.ytkace-music",
   "subtitle": "YTKACE Enhanced with music-friendly Downloads",
   "description": "Personal SideStore source for Joshua's YTKACE Enhanced build: album covers, clean title/artist, Downloads search/sort, Arrange A-Z, Spotify-style mini bar.",
-  "iconURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace/main/ytkace-music-icon.png",
-  "website": "https://github.com/Joshua-Ai/ytkace",
+  "iconURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/ytkace-music-icon.png",
+  "website": "https://github.com/Joshua-Ai/ytkace-enhanced",
   "apps": [
     {
       "name": "YTKACE Enhanced",
@@ -12,7 +12,7 @@
       "developerName": "itzzace / Joshua",
       "subtitle": "YouTube Enhanced with music-friendly Downloads",
       "localizedDescription": "YTKACE Enhanced (based on YTKACE 1.3.1 by itzzace) on YouTube 21.51.1 (iOS 17+) with music downloads: square album covers from YouTube Music, clean title/artist, search and Artist/Album sort, Arrange A-Z in playlists, Spotify-style mini bar with previous/play/next and swipe to dismiss.",
-      "iconURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace/main/ytkace-music-icon.png",
+      "iconURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/ytkace-music-icon.png",
       "tintColor": "FF0000",
       "category": "entertainment",
       "versions": [
@@ -21,7 +21,7 @@
           "buildVersion": "21.51.19",
           "date": "2026-12-28T01:47:12Z",
           "localizedDescription": "Enhanced version v1.18\n\nFixes\n\u2022 Malayalam romanised lyrics now convert every word \u2014 no lines left in Malayalam script\n\u2022 Mixed-language lines romanise fully too\n\nImprovements\n\u2022 Renamed to YTKACE Enhanced",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/v1.18.0/YTKACE-music-ios17.ipa",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.18.0/YTKACE-music-ios17.ipa",
           "size": 145766882,
           "minOSVersion": "17.0"
         },
@@ -30,7 +30,7 @@
           "buildVersion": "21.51.18",
           "date": "2026-12-27T18:51:21Z",
           "localizedDescription": "Music version v1.17\n\nImprovements\n\u2022 Romanised lyrics (Aa button) now work for more languages, not just Malayalam\n\u2022 Hindi, Punjabi, Tamil, Telugu, Kannada, Bengali, Gujarati, Odia and Urdu lyrics can show English letters underneath",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace/releases/download/v1.17.0/YTKACE-music-ios17.ipa",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.17.0/YTKACE-music-ios17.ipa",
           "size": 145760763,
           "minOSVersion": "17.0"
         }
