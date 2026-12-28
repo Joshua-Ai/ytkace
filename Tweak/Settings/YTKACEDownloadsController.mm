@@ -136,6 +136,7 @@ static void YTKACESaveVideoToPhotos(NSURL *url) {
 @property(nonatomic, assign) CGFloat watchedRatio;
 @property(nonatomic, copy) NSString *playlistBadge;
 @property(nonatomic, copy) NSString *playlistDetail;
+@property(nonatomic, assign) BOOL isPlaylistCell;
 @end
 
 static UIImage *YTKACEBadgeSymbol(NSString *name) {
@@ -257,12 +258,13 @@ static NSString *YTKACEFileDetailsText(NSURL *URL, long long size) {
     CGFloat height = CGRectGetHeight(self.contentView.bounds);
     if (self.layoutMode == 0) {
         CGFloat cardWidth = MIN(720.0, width - 24.0);
-        CGFloat thumb = round(cardWidth * 9.0 / 16.0);
+        CGFloat thumb = self.isPlaylistCell ? MIN(cardWidth, 220.0) : round(cardWidth * 9.0 / 16.0);
+        CGFloat thumbWidth = self.isPlaylistCell ? thumb : cardWidth;
         self.cardView.frame = CGRectMake((width - cardWidth) * 0.5, 6.0, cardWidth, height - 12.0);
-        self.thumbnailView.frame = CGRectMake(0.0, 0.0, cardWidth, thumb);
-        self.placeholderView.frame = CGRectMake((cardWidth - 92.0) * 0.5, (thumb - 92.0) * 0.5, 92.0, 92.0);
+        self.thumbnailView.frame = CGRectMake(0.0, 0.0, thumbWidth, thumb);
+        self.placeholderView.frame = CGRectMake((thumbWidth - 92.0) * 0.5, (thumb - 92.0) * 0.5, 92.0, 92.0);
         self.resolutionLabel.frame = CGRectMake(8.0, thumb - 27.0, 42.0, 19.0);
-        self.durationLabel.frame = CGRectMake(cardWidth - 52.0, thumb - 27.0, 44.0, 19.0);
+        self.durationLabel.frame = CGRectMake(thumbWidth - 52.0, thumb - 27.0, 44.0, 19.0);
         self.nameLabel.frame = CGRectMake(2.0, thumb + 10.0, cardWidth - 4.0, 38.0);
         self.metadataLabel.frame = CGRectMake(2.0, thumb + 50.0, cardWidth - 4.0, 18.0);
         self.metadataLabel.textAlignment = NSTextAlignmentLeft;
@@ -270,19 +272,25 @@ static NSString *YTKACEFileDetailsText(NSURL *URL, long long size) {
         self.cardView.frame = CGRectMake(12.0, 6.0, width - 24.0, height - 12.0);
         CGFloat cardWidth = CGRectGetWidth(self.cardView.bounds);
         CGFloat cardHeight = CGRectGetHeight(self.cardView.bounds);
-        CGFloat thumbWidth = round(cardHeight * 16.0 / 9.0);
+        CGFloat thumbWidth = self.isPlaylistCell ? cardHeight : round(cardHeight * 16.0 / 9.0);
         self.thumbnailView.frame = CGRectMake(0.0, 0.0, thumbWidth, cardHeight);
         self.placeholderView.frame = CGRectMake((thumbWidth - 40.0) * 0.5, (cardHeight - 40.0) * 0.5, 40.0, 40.0);
         self.resolutionLabel.frame = CGRectMake(6.0, cardHeight - 24.0, 42.0, 18.0);
         self.durationLabel.frame = CGRectMake(thumbWidth - 50.0, cardHeight - 24.0, 44.0, 18.0);
         CGFloat textX = thumbWidth + 12.0;
-        self.nameLabel.frame = CGRectMake(textX, 2.0, MAX(0.0, cardWidth - textX), 38.0);
-        self.metadataLabel.frame = CGRectMake(textX, 41.0, MAX(0.0, cardWidth - textX), 34.0);
+        CGFloat textWidth = MAX(0.0, cardWidth - textX);
+        CGFloat nameHeight = ceil([self.nameLabel sizeThatFits:CGSizeMake(textWidth, 38.0)].height);
+        nameHeight = MAX(18.0, MIN(38.0, nameHeight));
+        CGFloat metadataHeight = self.isPlaylistCell ? 18.0 : 34.0;
+        CGFloat blockHeight = nameHeight + 3.0 + metadataHeight;
+        CGFloat textY = MAX(0.0, (cardHeight - blockHeight) * 0.5);
+        self.nameLabel.frame = CGRectMake(textX, textY, textWidth, nameHeight);
+        self.metadataLabel.frame = CGRectMake(textX, textY + nameHeight + 3.0, textWidth, metadataHeight);
         self.metadataLabel.textAlignment = NSTextAlignmentLeft;
     } else {
         self.cardView.frame = CGRectInset(self.contentView.bounds, 3.0, 4.0);
         CGFloat cardWidth = CGRectGetWidth(self.cardView.bounds);
-        CGFloat thumb = round(cardWidth * 9.0 / 16.0);
+        CGFloat thumb = self.isPlaylistCell ? cardWidth : round(cardWidth * 9.0 / 16.0);
         self.thumbnailView.frame = CGRectMake(0.0, 0.0, cardWidth, thumb);
         self.placeholderView.frame = CGRectMake((cardWidth - 56.0) * 0.5, (thumb - 56.0) * 0.5, 56.0, 56.0);
         self.resolutionLabel.frame = CGRectMake(6.0, thumb - 24.0, 42.0, 18.0);
@@ -291,7 +299,7 @@ static NSString *YTKACEFileDetailsText(NSURL *URL, long long size) {
         self.metadataLabel.frame = CGRectMake(1.0, thumb + 44.0, cardWidth - 2.0, 17.0);
         self.metadataLabel.textAlignment = NSTextAlignmentLeft;
     }
-    self.metadataLabel.numberOfLines = self.layoutMode == 1 ? 2 : 1;
+    self.metadataLabel.numberOfLines = (self.layoutMode == 1 && !self.isPlaylistCell) ? 2 : 1;
     [self fitBadges];
     [self layoutProgressBar];
     self.cardView.transform = pressTransform;
@@ -370,6 +378,7 @@ static NSString *YTKACEFileDetailsText(NSURL *URL, long long size) {
     self.metadataLabel.textAlignment = NSTextAlignmentLeft;
     self.playlistBadge = nil;
     self.playlistDetail = nil;
+    self.isPlaylistCell = NO;
     self.placeholderView.image = [[UIImage systemImageNamed:@"video.slash.fill"]
         imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
@@ -679,13 +688,14 @@ static void YTKACEStoreMode(NSString *field, NSInteger segment, NSInteger mode) 
     UISearchTextField *searchField = self.searchBar.searchTextField;
     searchField.font = [UIFont systemFontOfSize:15.0];
     searchField.textColor = UIColor.labelColor;
-    searchField.backgroundColor = UIColor.secondarySystemFillColor;
-    searchField.layer.cornerRadius = 10.0;
+    searchField.backgroundColor = YTKACEInterfaceSurfaceColor(self.traitCollection);
+    searchField.layer.cornerRadius = 18.0;
     searchField.layer.cornerCurve = kCACornerCurveContinuous;
     searchField.clipsToBounds = YES;
     [self.searchBar setSearchFieldBackgroundPositionAdjustment:
         UIOffsetMake(0.0, 0.0)];
     [self.searchBar setSearchTextPositionAdjustment:UIOffsetMake(2.0, 0.0)];
+    self.searchBar.backgroundImage = [UIImage new];
     self.searchBar.translatesAutoresizingMaskIntoConstraints = NO;
 
     UIButton *settingsButton = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -737,7 +747,7 @@ static void YTKACEStoreMode(NSString *field, NSInteger segment, NSInteger mode) 
     self.controlBar.translatesAutoresizingMaskIntoConstraints = NO;
 
     self.libraryTitleLabel = [UILabel new];
-    self.libraryTitleLabel.text = @"YTKACE";
+    self.libraryTitleLabel.text = YTKACELocalized(@"Downloads");
     self.libraryTitleLabel.font = [UIFont systemFontOfSize:22.0
                                                     weight:UIFontWeightBold];
     self.libraryTitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -783,10 +793,10 @@ static void YTKACEStoreMode(NSString *field, NSInteger segment, NSInteger mode) 
         [self.segmentedControl.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:14.0],
         [self.segmentedControl.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-14.0],
         [self.segmentedControl.heightAnchor constraintEqualToConstant:32.0],
-        [self.searchBar.topAnchor constraintEqualToAnchor:self.segmentedControl.bottomAnchor constant:6.0],
-        [self.searchBar.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:8.0],
-        [self.searchBar.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-8.0],
-        [self.searchBar.heightAnchor constraintEqualToConstant:40.0],
+        [self.searchBar.topAnchor constraintEqualToAnchor:self.segmentedControl.bottomAnchor constant:8.0],
+        [self.searchBar.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:14.0],
+        [self.searchBar.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-14.0],
+        [self.searchBar.heightAnchor constraintEqualToConstant:36.0],
         [self.collectionView.topAnchor constraintEqualToAnchor:self.searchBar.bottomAnchor constant:4.0],
         [self.collectionView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [self.collectionView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
@@ -1491,18 +1501,21 @@ referenceSizeForHeaderInSection:(NSInteger)section {
                    layout:(UICollectionViewLayout *)collectionViewLayout
    sizeForItemAtIndexPath:(NSIndexPath *)indexPath {
     (void)collectionViewLayout;
-    (void)indexPath;
     CGFloat width = CGRectGetWidth(collectionView.bounds);
+    BOOL playlist = indexPath.item < (NSInteger)self.entries.count &&
+        [self.entries[(NSUInteger)indexPath.item] isKindOfClass:YTKACEDownloadPlaylist.class];
     if (self.layoutMode == 0) {
         CGFloat cardWidth = MIN(720.0, width - 24.0);
-        return CGSizeMake(width, round(cardWidth * 9.0 / 16.0) + 86.0);
+        CGFloat thumb = playlist ? MIN(cardWidth, 220.0) : round(cardWidth * 9.0 / 16.0);
+        return CGSizeMake(width, thumb + 86.0);
     }
     if (self.layoutMode == 1) {
         return CGSizeMake(width, 92.0);
     }
     NSInteger columns = width >= 700.0 ? 3 : 2;
     CGFloat itemWidth = floor((width - 12.0 - 6.0 * (columns - 1)) / columns);
-    return CGSizeMake(itemWidth, round((itemWidth - 6.0) * 9.0 / 16.0) + 70.0);
+    CGFloat thumb = playlist ? (itemWidth - 6.0) : round((itemWidth - 6.0) * 9.0 / 16.0);
+    return CGSizeMake(itemWidth, thumb + 70.0);
 }
 
 - (UIEdgeInsets)collectionView:(UICollectionView *)collectionView
@@ -1540,6 +1553,7 @@ minimumInteritemSpacingForSectionAtIndex:(NSInteger)section {
     NSNumber *size = nil;
     [url getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
     cell.layoutMode = self.layoutMode;
+    cell.isPlaylistCell = NO;
     cell.playlistBadge = nil;
     cell.playlistDetail = nil;
     cell.representedPath = url.path;
@@ -1589,8 +1603,9 @@ minimumInteritemSpacingForSectionAtIndex:(NSInteger)section {
                                                           countStyle:NSByteCountFormatterCountStyleFile]];
     }
     cell.layoutMode = self.layoutMode;
+    cell.isPlaylistCell = YES;
     cell.nameLabel.text = playlist.title.length != 0 ? playlist.title : YTKACELocalized(@"Playlist");
-    cell.playlistBadge = [NSString stringWithFormat:@"%lu", (unsigned long)URLs.count];
+    cell.playlistBadge = [NSString stringWithFormat:@"%lu", (unsigned long)totalCount];
     cell.playlistDetail = [details componentsJoinedByString:@" · "];
     cell.metadataLabel.text = cell.playlistDetail;
     cell.watchedRatio = 0.0;
