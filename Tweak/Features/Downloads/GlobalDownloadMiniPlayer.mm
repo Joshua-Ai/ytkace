@@ -716,17 +716,9 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
     self.artworkView.hidden = !self.audio;
     self.artworkView.image = self.audio ? YTKACEMediaArtworkImage(URL) : nil;
     if (self.audio) {
-        NSDictionary *parsed = YTKACECleanMusicMetadata(
-            YTKACEMusicTitleForURL(URL), nil);
-        NSString *artist = YTKACEMusicArtistForURL(URL);
-        // "Artist - Title" filenames (e.g. Jhol) name the real artist,
-        // not the uploading channel.
-        if (parsed[@"artist"] != nil &&
-            ![parsed[@"title"] isEqualToString:YTKACEMusicTitleForURL(URL)]) {
-            artist = parsed[@"artist"];
-        }
-        self.titleLabel.text = parsed[@"title"] ?: YTKACEMusicTitleForURL(URL);
-        self.artistLabel.text = artist;
+        // Same shared display metadata as list/full player/lock screen.
+        self.titleLabel.text = YTKACEMusicTitleForURL(URL);
+        self.artistLabel.text = YTKACEMusicArtistForURL(URL);
     }
     UIImageSymbolConfiguration *configuration =
         [UIImageSymbolConfiguration configurationWithPointSize:self.audio ? 22.0 : 15.0
