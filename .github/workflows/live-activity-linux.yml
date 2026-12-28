@@ -1,0 +1,49 @@
+name: Live Activity Linux experiment
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  experiment:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Swift toolchain
+        run: |
+          curl -fsSL -o /tmp/swift.tar.gz https://download.swift.org/swift-6.0.3-release/ubuntu2404/swift-6.0.3-RELEASE/swift-6.0.3-RELEASE-ubuntu24.04.tar.gz
+          mkdir -p /tmp/swift && tar -xzf /tmp/swift.tar.gz -C /tmp/swift --strip-components=1
+          /tmp/swift/usr/bin/swiftc --version
+      - name: Fetch iPhoneOS SDK
+        run: |
+          git clone --depth 1 https://github.com/theos/sdks.git /tmp/sdks
+          ls /tmp/sdks
+          ls /tmp/sdks/iPhoneOS16.5.sdk/usr/lib/swift 2>/dev/null | head
+          ls /tmp/sdks/iPhoneOS16.5.sdk/System/Library/Frameworks | grep -i -E 'widget|activity|swiftui'
+      - name: Try cross-compile helper
+        run: |
+          SDK=/tmp/sdks/iPhoneOS16.5.sdk
+          /tmp/swift/usr/bin/swiftc -target arm64-apple-ios16.1 -sdk "$SDK" \
+            -module-name YTKACELiveActivityShared -emit-library -O \
+            -framework ActivityKit -framework Foundation \
+            -o /tmp/YTKACELiveActivityHelper.dylib \
+            LiveActivity/DownloadActivityAttributes.swift LiveActivity/Helper.swift
+          file /tmp/YTKACELiveActivityHelper.dylib
+      - name: Try cross-compile widget
+        run: |
+          SDK=/tmp/sdks/iPhoneOS16.5.sdk
+          mkdir -p /tmp/YTKACELiveActivity.appex
+          cp LiveActivity/Info.plist /tmp/YTKACELiveActivity.appex/
+          /tmp/swift/usr/bin/swiftc -target arm64-apple-ios16.1 -sdk "$SDK" \
+            -module-name YTKACELiveActivityShared -application-extension -O \
+            -framework SwiftUI -framework WidgetKit -framework ActivityKit \
+            -Xlinker -e -Xlinker _NSExtensionMain \
+            -o /tmp/YTKACELiveActivity.appex/YTKACELiveActivity \
+            LiveActivity/DownloadActivityAttributes.swift LiveActivity/Widget.swift
+          file /tmp/YTKACELiveActivity.appex/YTKACELiveActivity
+      - uses: actions/upload-artifact@v7
+        with:
+          name: YTKACE-live-activity-linux
+          path: |
+            /tmp/YTKACELiveActivityHelper.dylib
+            /tmp/YTKACELiveActivity.appex
+          if-no-files-found: error
