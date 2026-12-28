@@ -1358,8 +1358,8 @@ referenceSizeForHeaderInSection:(NSInteger)section {
         NSString *key = videoID.length != 0
             ? [@"id:" stringByAppendingString:videoID]
             : [NSString stringWithFormat:@"%@|%@",
-                (meta[@"title"] ?: @"").lowercaseString,
-                (meta[@"artist"] ?: @"").lowercaseString];
+                [(meta[@"title"] ?: @"") lowercaseString],
+                [(meta[@"artist"] ?: @"") lowercaseString]];
         if (key.length <= 1) continue;
         if (groups[key] == nil) groups[key] = [NSMutableArray array];
         [groups[key] addObject:fileURL];
