@@ -33,7 +33,7 @@ jobs:
           ls "$CLANG_INC/stdarg.h"
           mv /tmp/swift/usr/lib/swift/dispatch/module.modulemap /tmp/swift/usr/lib/swift/dispatch/module.modulemap.bak 2>/dev/null || true
           cp "$CLANG_INC"/stdarg.h "$CLANG_INC"/stdbool.h "$CLANG_INC"/stddef.h "$CLANG_INC"/stdatomic.h "$CLANG_INC"/__*.h $SDK/usr/include/
-          /tmp/swift/usr/bin/swiftc -target arm64-apple-ios16.1 -sdk "$SDK" -resource-dir "$SDK/usr/lib/swift" -use-ld=lld -Xcc -I"$CLANG_INC" -Xcc -include -Xcc stdbool.h -Xcc -D__BEGIN_DECLS= -Xcc -D__END_DECLS= -Xcc -DOS_ASSUME_PTR_ABI_SINGLE_BEGIN= -Xcc -DOS_ASSUME_PTR_ABI_SINGLE_END= -Xcc -D__dead2= -Xcc -D__pure2= -Xcc -D__unused= -Xcc -D__printflike= -Xcc -D__scanflike= \
+          /tmp/swift/usr/bin/swiftc -target arm64-apple-ios16.1 -sdk "$SDK" -resource-dir "$SDK/usr/lib/swift" -use-ld=lld -Xcc -I"$CLANG_INC" -Xcc -include -Xcc stdbool.h -Xcc -D__BEGIN_DECLS= -Xcc -D__END_DECLS= -Xcc -DOS_ASSUME_PTR_ABI_SINGLE_BEGIN= -Xcc -DOS_ASSUME_PTR_ABI_SINGLE_END= -Xcc -D__dead2= -Xcc -D__pure2= -Xcc -D__unused= -Xcc -D__printflike= -Xcc -D__scanflike= -Xcc -DOS_OBJECT_USE_OBJC=1 -Xcc -DOS_OBJECT_HAVE_OBJC_SUPPORT=1 -Xcc -D__OBJC__=1 \
             -module-name YTKACELiveActivityShared -emit-library -O \
             -framework ActivityKit -framework Foundation \
             -o /tmp/YTKACELiveActivityHelper.dylib \
@@ -48,7 +48,7 @@ jobs:
           cp "$CLANG_INC"/stdarg.h "$CLANG_INC"/stdbool.h "$CLANG_INC"/stddef.h "$CLANG_INC"/stdatomic.h "$CLANG_INC"/__*.h $SDK/usr/include/
           mkdir -p /tmp/YTKACELiveActivity.appex
           cp LiveActivity/Info.plist /tmp/YTKACELiveActivity.appex/
-          /tmp/swift/usr/bin/swiftc -target arm64-apple-ios16.1 -sdk "$SDK" -resource-dir "$SDK/usr/lib/swift" -use-ld=lld -Xcc -I"$CLANG_INC" -Xcc -include -Xcc stdbool.h -Xcc -D__BEGIN_DECLS= -Xcc -D__END_DECLS= -Xcc -DOS_ASSUME_PTR_ABI_SINGLE_BEGIN= -Xcc -DOS_ASSUME_PTR_ABI_SINGLE_END= -Xcc -D__dead2= -Xcc -D__pure2= -Xcc -D__unused= -Xcc -D__printflike= -Xcc -D__scanflike= \
+          /tmp/swift/usr/bin/swiftc -target arm64-apple-ios16.1 -sdk "$SDK" -resource-dir "$SDK/usr/lib/swift" -use-ld=lld -Xcc -I"$CLANG_INC" -Xcc -include -Xcc stdbool.h -Xcc -D__BEGIN_DECLS= -Xcc -D__END_DECLS= -Xcc -DOS_ASSUME_PTR_ABI_SINGLE_BEGIN= -Xcc -DOS_ASSUME_PTR_ABI_SINGLE_END= -Xcc -D__dead2= -Xcc -D__pure2= -Xcc -D__unused= -Xcc -D__printflike= -Xcc -D__scanflike= -Xcc -DOS_OBJECT_USE_OBJC=1 -Xcc -DOS_OBJECT_HAVE_OBJC_SUPPORT=1 -Xcc -D__OBJC__=1 \
             -module-name YTKACELiveActivityShared -application-extension -O \
             -framework SwiftUI -framework WidgetKit -framework ActivityKit \
             -Xlinker -e -Xlinker _NSExtensionMain \
