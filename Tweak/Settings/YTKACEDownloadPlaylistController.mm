@@ -3,6 +3,7 @@
 #import "../Features/Downloads/DownloadPlaylists.h"
 #import "../Features/Downloads/MusicMetadata.h"
 #import "../Features/Downloads/DownloadLog.h"
+#import "../Features/Downloads/DownloadSponsor.h"
 #import "../Runtime/Localization.h"
 #import "../Runtime/Preferences.h"
 #import "../UI/Notice.h"
@@ -567,6 +568,88 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
     [self presentViewController:navigation animated:YES completion:nil];
 }
 
+// Duplicates are judged inside this playlist only: the same song in two
+// different playlists is fine and never flagged. Removing extras only
+// drops entries from this list; downloads and other playlists are kept.
+- (void)findDuplicatesInPlaylist {
+    YTKACEDownloadPlaylistStore *store = YTKACEDownloadPlaylistStore.sharedStore;
+    NSDictionary<NSString *, NSURL *> *library = [store libraryFilesByKey];
+    NSMutableDictionary<NSString *, NSMutableArray<NSString *> *> *groups =
+        [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSString *, NSString *> *names =
+        [NSMutableDictionary dictionary];
+    for (NSString *key in self.playlist.items) {
+        NSURL *URL = [store URLForKey:key library:library];
+        if (URL == nil) continue;
+        NSDictionary *meta = YTKACEDisplayMusicMetadata(URL);
+        NSString *videoID = YTKACEStoredVideoID(URL);
+        NSString *groupKey = videoID.length != 0
+            ? [@"id:" stringByAppendingString:videoID]
+            : [NSString stringWithFormat:@"%@|%@",
+                [(meta[@"title"] ?: @"") lowercaseString],
+                [(meta[@"artist"] ?: @"") lowercaseString]];
+        if (groupKey.length <= 1) continue;
+        if (groups[groupKey] == nil) groups[groupKey] = [NSMutableArray array];
+        [groups[groupKey] addObject:key];
+        names[groupKey] = YTKACEMusicTitleForURL(URL);
+    }
+    NSMutableArray<NSString *> *lines = [NSMutableArray array];
+    NSUInteger extras = 0;
+    for (NSString *groupKey in groups) {
+        if (groups[groupKey].count > 1) {
+            extras += groups[groupKey].count - 1;
+            [lines addObject:[NSString stringWithFormat:@"%@ ×%lu",
+                names[groupKey], (unsigned long)groups[groupKey].count]];
+        }
+    }
+    if (extras == 0) {
+        YTKACEShowNotice(YTKACELocalized(
+            @"No duplicates in this playlist"));
+        return;
+    }
+    [lines sortUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+    UIAlertController *alert = [UIAlertController
+        alertControllerWithTitle:YTKACELocalized(@"Duplicate songs")
+        message:[lines componentsJoinedByString:@"\n"]
+        preferredStyle:UIAlertControllerStyleAlert];
+    __weak __typeof__(self) weakSelf = self;
+    [alert addAction:[UIAlertAction
+        actionWithTitle:[NSString stringWithFormat:
+            YTKACELocalized(@"Remove %lu extras from this playlist"),
+            (unsigned long)extras]
+        style:UIAlertActionStyleDestructive
+        handler:^(__unused UIAlertAction *action) {
+            __typeof__(self) strongSelf = weakSelf;
+            if (strongSelf == nil) return;
+            NSMutableSet<NSString *> *seen = [NSMutableSet set];
+            NSMutableArray<NSString *> *kept = [NSMutableArray array];
+            for (NSString *key in strongSelf.playlist.items) {
+                NSURL *URL = [store URLForKey:key library:library];
+                NSString *groupKey = key;
+                if (URL != nil) {
+                    NSDictionary *meta = YTKACEDisplayMusicMetadata(URL);
+                    NSString *videoID = YTKACEStoredVideoID(URL);
+                    groupKey = videoID.length != 0
+                        ? [@"id:" stringByAppendingString:videoID]
+                        : [NSString stringWithFormat:@"%@|%@",
+                            [(meta[@"title"] ?: @"") lowercaseString],
+                            [(meta[@"artist"] ?: @"") lowercaseString]];
+                }
+                if ([seen containsObject:groupKey]) continue;
+                [seen addObject:groupKey];
+                [kept addObject:key];
+            }
+            [store setItems:kept forPlaylist:strongSelf.playlist];
+            [strongSelf reload];
+            YTKACEShowNotice(YTKACELocalized(
+                @"Duplicates removed from this playlist"));
+        }]];
+    [alert addAction:[UIAlertAction
+        actionWithTitle:YTKACELocalized(@"Cancel")
+        style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)showMenu {
     YTKACEDownloadPlaylistStore *store = YTKACEDownloadPlaylistStore.sharedStore;
     YTKACEDownloadPlaylist *playlist = self.playlist;
@@ -575,6 +658,10 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
     [actions addObject:@{@"title": YTKACELocalized(@"Add videos"),
                          @"icon": YTKACEPlaylistSymbol(@"plus", 17.0),
                          @"handler": ^{ [weakSelf addVideos]; }}];
+    [actions addObject:@{@"title": YTKACELocalized(@"Find duplicates in this playlist"),
+                         @"subtitle": YTKACELocalized(@"Same song in other playlists is fine"),
+                         @"icon": YTKACEPlaylistSymbol(@"doc.on.doc", 17.0),
+                         @"handler": ^{ [weakSelf findDuplicatesInPlaylist]; }}];
     [actions addObject:@{@"title": YTKACELocalized(@"Rename"),
                          @"icon": YTKACEPlaylistSymbol(@"pencil", 17.0),
                          @"handler": ^{

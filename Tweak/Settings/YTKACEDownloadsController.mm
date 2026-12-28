@@ -671,6 +671,21 @@ static void YTKACEStoreMode(NSString *field, NSInteger segment, NSInteger mode) 
     self.searchBar.placeholder = YTKACELocalized(@"Search downloads");
     self.searchBar.searchBarStyle = UISearchBarStyleMinimal;
     self.searchBar.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    self.searchBar.autocorrectionType = UITextAutocorrectionTypeNo;
+    self.searchBar.returnKeyType = UIReturnKeySearch;
+    self.searchBar.tintColor = UIColor.labelColor;
+    // Native field, just sized like YouTube's: 36pt pill, 15pt text,
+    // icon and placeholder on one baseline with even side padding.
+    UISearchTextField *searchField = self.searchBar.searchTextField;
+    searchField.font = [UIFont systemFontOfSize:15.0];
+    searchField.textColor = UIColor.labelColor;
+    searchField.backgroundColor = UIColor.secondarySystemFillColor;
+    searchField.layer.cornerRadius = 10.0;
+    searchField.layer.cornerCurve = kCACornerCurveContinuous;
+    searchField.clipsToBounds = YES;
+    [self.searchBar setSearchFieldBackgroundPositionAdjustment:
+        UIOffsetMake(0.0, 0.0)];
+    [self.searchBar setSearchTextPositionAdjustment:UIOffsetMake(2.0, 0.0)];
     self.searchBar.translatesAutoresizingMaskIntoConstraints = NO;
 
     UIButton *settingsButton = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -768,10 +783,10 @@ static void YTKACEStoreMode(NSString *field, NSInteger segment, NSInteger mode) 
         [self.segmentedControl.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:14.0],
         [self.segmentedControl.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-14.0],
         [self.segmentedControl.heightAnchor constraintEqualToConstant:32.0],
-        [self.searchBar.topAnchor constraintEqualToAnchor:self.segmentedControl.bottomAnchor constant:4.0],
-        [self.searchBar.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:6.0],
-        [self.searchBar.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-6.0],
-        [self.searchBar.heightAnchor constraintEqualToConstant:44.0],
+        [self.searchBar.topAnchor constraintEqualToAnchor:self.segmentedControl.bottomAnchor constant:6.0],
+        [self.searchBar.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:8.0],
+        [self.searchBar.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-8.0],
+        [self.searchBar.heightAnchor constraintEqualToConstant:40.0],
         [self.collectionView.topAnchor constraintEqualToAnchor:self.searchBar.bottomAnchor constant:4.0],
         [self.collectionView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [self.collectionView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
@@ -1320,13 +1335,6 @@ referenceSizeForHeaderInSection:(NSInteger)section {
             [weakSelf exportSongList];
         }];
     if (exportSheetAction != nil) [actions addObject:exportSheetAction];
-    id dupeSheetAction = [self nativeActionWithTitle:
-        YTKACELocalized(@"Find duplicate songs") asset:@""
-        symbol:@"doc.on.doc"
-        handler:^(__unused UIAlertAction *alertAction) {
-            [weakSelf findDuplicateSongs];
-        }];
-    if (dupeSheetAction != nil) [actions addObject:dupeSheetAction];
     if ([self presentNativeLibrarySheetWithTitle:YTKACELocalized(@"View Options")
                                          actions:actions sourceView:sender]) {
         return;
@@ -1373,87 +1381,6 @@ referenceSizeForHeaderInSection:(NSInteger)section {
     share.popoverPresentationController.sourceRect =
         self.libraryButton.bounds;
     [self presentViewController:share animated:YES completion:nil];
-}
-
-- (void)findDuplicateSongs {
-    NSArray<NSURL *> *files = YTKACEDownloadedMediaFiles(@[@"Audio"]);
-    NSMutableDictionary<NSString *, NSMutableArray<NSURL *> *> *groups =
-        [NSMutableDictionary dictionary];
-    for (NSURL *fileURL in files) {
-        NSDictionary *meta = YTKACEDisplayMusicMetadata(fileURL);
-        NSString *videoID = YTKACEStoredVideoID(fileURL);
-        NSString *key = videoID.length != 0
-            ? [@"id:" stringByAppendingString:videoID]
-            : [NSString stringWithFormat:@"%@|%@",
-                [(meta[@"title"] ?: @"") lowercaseString],
-                [(meta[@"artist"] ?: @"") lowercaseString]];
-        if (key.length <= 1) continue;
-        if (groups[key] == nil) groups[key] = [NSMutableArray array];
-        [groups[key] addObject:fileURL];
-    }
-    NSMutableArray<NSArray<NSURL *> *> *dupes = [NSMutableArray array];
-    for (NSString *key in groups) {
-        if (groups[key].count > 1) [dupes addObject:groups[key]];
-    }
-    if (dupes.count == 0) {
-        YTKACEShowNotice(YTKACELocalized(@"No duplicate songs found"));
-        return;
-    }
-    NSMutableArray<NSString *> *names = [NSMutableArray array];
-    NSUInteger extras = 0;
-    for (NSArray<NSURL *> *group in dupes) {
-        extras += group.count - 1;
-        [names addObject:[NSString stringWithFormat:@"%@ ×%lu",
-            YTKACEMusicTitleForURL(group.firstObject),
-            (unsigned long)group.count]];
-    }
-    UIAlertController *alert = [UIAlertController
-        alertControllerWithTitle:YTKACELocalized(@"Duplicate songs")
-        message:[names componentsJoinedByString:@"\n"]
-        preferredStyle:UIAlertControllerStyleAlert];
-    __weak __typeof__(self) weakSelf = self;
-    [alert addAction:[UIAlertAction
-        actionWithTitle:[NSString stringWithFormat:
-            YTKACELocalized(@"Delete %lu extras (keep largest)"),
-            (unsigned long)extras]
-        style:UIAlertActionStyleDestructive
-        handler:^(__unused UIAlertAction *action) {
-            NSUInteger removed = 0;
-            for (NSArray<NSURL *> *group in dupes) {
-                NSURL *keep = nil;
-                unsigned long long keepSize = 0;
-                for (NSURL *fileURL in group) {
-                    NSNumber *size = nil;
-                    [fileURL getResourceValue:&size
-                        forKey:NSURLFileSizeKey error:nil];
-                    if (keep == nil || size.unsignedLongLongValue > keepSize) {
-                        keep = fileURL;
-                        keepSize = size.unsignedLongLongValue;
-                    }
-                }
-                for (NSURL *fileURL in group) {
-                    if ([fileURL isEqual:keep]) continue;
-                    if ([NSFileManager.defaultManager
-                            removeItemAtURL:fileURL error:nil]) {
-                        removed++;
-                        for (NSURL *sidecar in YTKACESidecarURLs(fileURL)) {
-                            [NSFileManager.defaultManager
-                                removeItemAtURL:sidecar error:nil];
-                        }
-                    }
-                }
-            }
-            [NSNotificationCenter.defaultCenter
-                postNotificationName:YTKACEDownloadLibraryChanged object:nil];
-            YTKACEShowNotice([NSString stringWithFormat:
-                YTKACELocalized(@"Removed %lu duplicate songs"),
-                (unsigned long)removed]);
-            [weakSelf reloadFiles];
-        }]];
-    [alert addAction:[UIAlertAction
-        actionWithTitle:YTKACELocalized(@"Cancel")
-        style:UIAlertActionStyleCancel handler:nil]];
-    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)updateLibraryMenu {
@@ -1528,14 +1455,8 @@ referenceSizeForHeaderInSection:(NSInteger)section {
         identifier:nil handler:^(__unused UIAction *selected) {
             [weakSelf exportSongList];
         }];
-    UIAction *dupeAction = [UIAction
-        actionWithTitle:YTKACELocalized(@"Find duplicate songs")
-        image:[UIImage systemImageNamed:@"doc.on.doc"]
-        identifier:nil handler:^(__unused UIAction *selected) {
-            [weakSelf findDuplicateSongs];
-        }];
     UIMenu *toolsMenu = [UIMenu menuWithTitle:YTKACELocalized(@"Tools")
-        children:@[exportAction, dupeAction]];
+        children:@[exportAction]];
     self.libraryButton.menu = [UIMenu menuWithTitle:@""
         children:@[layoutMenu, sortMenu, toolsMenu]];
     self.libraryButton.showsMenuAsPrimaryAction = NO;
@@ -1545,14 +1466,8 @@ referenceSizeForHeaderInSection:(NSInteger)section {
         identifier:nil handler:^(__unused UIAction *selected) {
             [weakSelf exportSongList];
         }];
-    UIAction *toolsDupe = [UIAction
-        actionWithTitle:YTKACELocalized(@"Find duplicate songs")
-        image:[UIImage systemImageNamed:@"doc.on.doc"]
-        identifier:nil handler:^(__unused UIAction *selected) {
-            [weakSelf findDuplicateSongs];
-        }];
     self.toolsButton.menu = [UIMenu menuWithTitle:YTKACELocalized(@"Tools")
-        children:@[toolsExport, toolsDupe]];
+        children:@[toolsExport]];
     self.toolsButton.showsMenuAsPrimaryAction = YES;
 }
 
