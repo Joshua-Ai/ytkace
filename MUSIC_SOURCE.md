@@ -42,4 +42,4 @@ Fixes
 ```
 Only include sections that apply (New / Fixes / Improvements), only this update's changes.
 
-Screenshots: `store.json` app entry carries `screenshots` (imageURL/width/height) and `screenshotURLs` pointing at `screenshots/enhanced/*-v3.png` on `main`. Preserve both fields when updating the version entry for a release; do not drop them.
+Screenshots: `store.json` app entry carries `screenshots` (imageURL/width/height) and `screenshotURLs` pointing at `screenshots/enhanced/*-v4.png` on `main`. Preserve both fields when updating the version entry for a release; do not drop them.
