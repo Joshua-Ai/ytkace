@@ -15,6 +15,40 @@
       "iconURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/ytkace-music-icon.png",
       "tintColor": "FF0000",
       "category": "entertainment",
+      "screenshots": [
+        {
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/music-downloads.png",
+          "width": 900,
+          "height": 1350
+        },
+        {
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/synced-lyrics.png",
+          "width": 900,
+          "height": 1350
+        },
+        {
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/mini-bar.png",
+          "width": 900,
+          "height": 1350
+        },
+        {
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/search-arrange.png",
+          "width": 900,
+          "height": 1350
+        },
+        {
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/library-tools.png",
+          "width": 900,
+          "height": 1350
+        }
+      ],
+      "screenshotURLs": [
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/music-downloads.png",
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/synced-lyrics.png",
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/mini-bar.png",
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/search-arrange.png",
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/library-tools.png"
+      ],
       "versions": [
         {
           "version": "21.51.24",
