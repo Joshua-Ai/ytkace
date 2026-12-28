@@ -61,6 +61,7 @@ Everything from upstream YTKACE by itzzace is included:
 
 - **iOS:** 17.0 and newer (YouTube 21.51.1 base)
 - **Architecture:** arm64
+- **YTKACE:** 1.3.2
 
 ## Upstream
 
