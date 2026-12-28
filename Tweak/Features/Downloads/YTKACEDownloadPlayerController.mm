@@ -139,6 +139,9 @@ static NSArray<YTKACESubtitleCue *> *YTKACEReadSubtitles(NSURL *mediaURL) {
 @property(nonatomic, copy, readwrite) NSArray<NSURL *> *playlist;
 @property(nonatomic, assign, readwrite) NSInteger currentIndex;
 @property(nonatomic, assign) BOOL continueInBackground;
+// User intent, separate from player.rate: locking the phone / YouTube
+// deactivating the audio session can zero the rate without a pause tap.
+@property(nonatomic, assign) BOOL intendedPlaying;
 @property(nonatomic, strong) id sponsorObserver;
 @property(nonatomic, strong) id nowPlayingObserver;
 @property(nonatomic, copy) NSDictionary *lastNowPlayingInfo;
@@ -200,6 +203,12 @@ static YTKACEDownloadPlaybackSession *YTKACESharedPlaybackSession;
     [NSNotificationCenter.defaultCenter addObserver:self
         selector:@selector(downloadInfoChanged:)
         name:YTKACEDownloadInfoDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self
+        selector:@selector(musicMetadataChanged:)
+        name:YTKACEMusicMetadataDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self
+        selector:@selector(audioSessionInterrupted:)
+        name:AVAudioSessionInterruptionNotification object:nil];
     [self restoreQueueState];
     return self;
 }
@@ -525,10 +534,66 @@ static void YTKACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
 
 - (void)configureAudioSession {
     AVAudioSession *session = AVAudioSession.sharedInstance;
+    NSError *error = nil;
     [session setCategory:AVAudioSessionCategoryPlayback
-                    mode:AVAudioSessionModeMoviePlayback
-                 options:0 error:nil];
-    [session setActive:YES error:nil];
+                    mode:AVAudioSessionModeDefault
+                 options:0 error:&error];
+    if (![session setActive:YES error:&error]) {
+        YTKACEDownloadLog(@"library", @"audio session activate failed %@",
+                          error.localizedDescription);
+    }
+}
+
+- (void)musicMetadataChanged:(NSNotification *)notification {
+    NSURL *URL = notification.object;
+    if (![URL isKindOfClass:NSURL.class] || self.currentURL == nil ||
+        ![URL.path isEqualToString:self.currentURL.path]) return;
+    [self refreshNowPlayingInfo];
+    [self notifyChange];
+}
+
+- (void)refreshNowPlayingInfo {
+    self.lastNowPlayingInfo = nil;
+    [self updateNowPlayingInfo];
+}
+
+- (void)audioSessionInterrupted:(NSNotification *)notification {
+    NSUInteger type = [notification.userInfo[AVAudioSessionInterruptionTypeKey]
+        unsignedIntegerValue];
+    if (type != AVAudioSessionInterruptionTypeEnded) return;
+    NSUInteger options = [notification.userInfo[AVAudioSessionInterruptionOptionKey]
+        unsignedIntegerValue];
+    if (self.intendedPlaying && self.currentURL != nil &&
+        (options & AVAudioSessionInterruptionOptionShouldResume)) {
+        [self play];
+    }
+}
+
+// Locking the phone sometimes lets YouTube deactivate the shared audio
+// session / clear Now Playing after our background handler ran, killing
+// the song and its lock-screen player. Re-assert playback + info a few
+// times while backgrounded, as long as the user never paused.
+- (void)scheduleBackgroundPlaybackGuard {
+    if (!self.intendedPlaying || self.currentURL == nil) return;
+    __weak YTKACEDownloadPlaybackSession *weakSelf = self;
+    for (NSNumber *delay in @[@0.4, @1.2, @2.5]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+            (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
+            dispatch_get_main_queue(), ^{
+            YTKACEDownloadPlaybackSession *strongSelf = weakSelf;
+            if (strongSelf == nil || !strongSelf.intendedPlaying ||
+                strongSelf.currentURL == nil) return;
+            if (UIApplication.sharedApplication.applicationState ==
+                UIApplicationStateActive) return;
+            [strongSelf configureAudioSession];
+            if (strongSelf.player.rate == 0.0f) {
+                [strongSelf.player play];
+                strongSelf.player.rate =
+                    MAX(0.25f, MIN(strongSelf.playbackRate, 5.0f));
+            }
+            [strongSelf updateNowPlayingInfo];
+        });
+    }
 }
 
 - (void)configureRemoteCommands {
@@ -603,9 +668,15 @@ static void YTKACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
 
 - (void)applicationWillResignActive:(NSNotification *)notification {
     (void)notification;
-    self.continueInBackground = self.player.rate != 0.0f;
+    self.continueInBackground =
+        self.intendedPlaying || self.player.rate != 0.0f;
     [self rememberPosition];
     [self saveQueueState];
+    if (self.continueInBackground && self.currentURL != nil) {
+        [self configureAudioSession];
+        [self updateNowPlayingInfo];
+        [self scheduleBackgroundPlaybackGuard];
+    }
 }
 
 - (void)applicationDidEnterBackground:(NSNotification *)notification {
@@ -613,8 +684,9 @@ static void YTKACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
     if (!self.continueInBackground || self.currentURL == nil) return;
     [self configureAudioSession];
     [self.player play];
-    self.player.rate = self.playbackRate;
+    self.player.rate = MAX(0.25f, MIN(self.playbackRate, 5.0f));
     [self updateNowPlayingInfo];
+    [self scheduleBackgroundPlaybackGuard];
 }
 
 - (void)dealloc {
@@ -829,6 +901,7 @@ static void YTKACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
 }
 
 - (void)play {
+    self.intendedPlaying = YES;
     YTKACEPauseYouTubePlayer();
     [self configureAudioSession];
     [self configureRemoteCommands];
@@ -840,13 +913,17 @@ static void YTKACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
 }
 
 - (void)pause {
+    self.intendedPlaying = NO;
     [self rememberPosition];
     [self.player pause];
     [self notifyChange];
 }
 
 - (void)togglePlayback {
-    self.player.rate == 0.0f ? [self play] : [self pause];
+    // Rate can be zeroed by a lock/session kill while intent is still
+    // playing; tapping then should resume, not pause.
+    (self.intendedPlaying && self.player.rate != 0.0f)
+        ? [self pause] : [self play];
 }
 
 - (void)setPlaybackRate:(float)playbackRate {
@@ -905,6 +982,7 @@ static void YTKACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
 }
 
 - (void)stop {
+    self.intendedPlaying = NO;
     [self.player pause];
     [self.player replaceCurrentItemWithPlayerItem:nil];
     self.currentURL = nil;
@@ -990,6 +1068,18 @@ static void YTKACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
 }
 
 @end
+
+BOOL YTKACEDownloadNowPlayingGuard(NSDictionary *info) {
+    YTKACEDownloadPlaybackSession *session =
+        YTKACEDownloadPlaybackSession.existingSession;
+    if (session == nil || session.currentURL == nil ||
+        !session.intendedPlaying) {
+        return NO;
+    }
+    if (info == nil) return YES; // clear attempt while song should play
+    NSString *title = info[MPMediaItemPropertyTitle];
+    return ![title isEqualToString:YTKACEMusicTitleForURL(session.currentURL)];
+}
 
 static NSHashTable<AVPictureInPictureController *> *YTKACEAllPiPControllers(void) {
     static NSHashTable *table;
