@@ -24,6 +24,7 @@ jobs:
           SDK=/tmp/sdks/iPhoneOS16.5.sdk
           CLANG_INC=$(echo /tmp/swift/usr/lib/clang/*/include)
           ls "$CLANG_INC/stdarg.h"
+          cp "$CLANG_INC"/*.h /tmp/sdks/iPhoneOS16.5.sdk/usr/include/ 2>/dev/null || true
           /tmp/swift/usr/bin/swiftc -target arm64-apple-ios16.1 -sdk "$SDK" -resource-dir "$SDK/usr/lib/swift" -use-ld=lld -Xcc -I"$CLANG_INC" \
             -module-name YTKACELiveActivityShared -emit-library -O \
             -framework ActivityKit -framework Foundation \
@@ -35,6 +36,7 @@ jobs:
           SDK=/tmp/sdks/iPhoneOS16.5.sdk
           CLANG_INC=$(echo /tmp/swift/usr/lib/clang/*/include)
           ls "$CLANG_INC/stdarg.h"
+          cp "$CLANG_INC"/*.h /tmp/sdks/iPhoneOS16.5.sdk/usr/include/ 2>/dev/null || true
           mkdir -p /tmp/YTKACELiveActivity.appex
           cp LiveActivity/Info.plist /tmp/YTKACELiveActivity.appex/
           /tmp/swift/usr/bin/swiftc -target arm64-apple-ios16.1 -sdk "$SDK" -resource-dir "$SDK/usr/lib/swift" -use-ld=lld -Xcc -I"$CLANG_INC" \
