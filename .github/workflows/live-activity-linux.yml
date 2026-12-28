@@ -8,7 +8,14 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/swift
+            /tmp/sdks
+          key: live-activity-linux-v1
       - name: Install Swift toolchain
+        if: hashFiles('/tmp/swift/usr/bin/swiftc') == ''
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq lld >/dev/null; curl -fsSL -o /tmp/swift.tar.gz https://download.swift.org/swift-5.8.1-release/ubuntu2204/swift-5.8.1-RELEASE/swift-5.8.1-RELEASE-ubuntu22.04.tar.gz
           mkdir -p /tmp/swift && tar -xzf /tmp/swift.tar.gz -C /tmp/swift --strip-components=1
@@ -24,7 +31,7 @@ jobs:
           SDK=/tmp/sdks/iPhoneOS16.5.sdk; [ -d "$SDK" ] || SDK=$(ls -d /tmp/sdks/iPhoneOS16*.sdk | sort -V | tail -1); echo SDK=$SDK; ls "$SDK/usr/include/sys/cdefs.h"
           CLANG_INC=$(echo /tmp/swift/usr/lib/clang/*/include)
           ls "$CLANG_INC/stdarg.h"
-          cp "$CLANG_INC"/stdarg.h "$CLANG_INC"/stdbool.h "$CLANG_INC"/stddef.h "$CLANG_INC"/stdatomic.h $SDK/usr/include/
+          cp "$CLANG_INC"/stdarg.h "$CLANG_INC"/stdbool.h "$CLANG_INC"/stddef.h "$CLANG_INC"/stdatomic.h "$CLANG_INC"/__*.h $SDK/usr/include/
           /tmp/swift/usr/bin/swiftc -target arm64-apple-ios16.1 -sdk "$SDK" -resource-dir "$SDK/usr/lib/swift" -use-ld=lld -Xcc -I"$CLANG_INC" -Xcc -include -Xcc stdbool.h -Xcc -D__BEGIN_DECLS= -Xcc -D__END_DECLS= -Xcc -DOS_ASSUME_PTR_ABI_SINGLE_BEGIN= -Xcc -DOS_ASSUME_PTR_ABI_SINGLE_END= -Xcc -D__dead2= -Xcc -D__pure2= -Xcc -D__unused= -Xcc -D__printflike= -Xcc -D__scanflike= \
             -module-name YTKACELiveActivityShared -emit-library -O \
             -framework ActivityKit -framework Foundation \
@@ -36,7 +43,7 @@ jobs:
           SDK=/tmp/sdks/iPhoneOS16.5.sdk; [ -d "$SDK" ] || SDK=$(ls -d /tmp/sdks/iPhoneOS16*.sdk | sort -V | tail -1); echo SDK=$SDK; ls "$SDK/usr/include/sys/cdefs.h"
           CLANG_INC=$(echo /tmp/swift/usr/lib/clang/*/include)
           ls "$CLANG_INC/stdarg.h"
-          cp "$CLANG_INC"/stdarg.h "$CLANG_INC"/stdbool.h "$CLANG_INC"/stddef.h "$CLANG_INC"/stdatomic.h $SDK/usr/include/
+          cp "$CLANG_INC"/stdarg.h "$CLANG_INC"/stdbool.h "$CLANG_INC"/stddef.h "$CLANG_INC"/stdatomic.h "$CLANG_INC"/__*.h $SDK/usr/include/
           mkdir -p /tmp/YTKACELiveActivity.appex
           cp LiveActivity/Info.plist /tmp/YTKACELiveActivity.appex/
           /tmp/swift/usr/bin/swiftc -target arm64-apple-ios16.1 -sdk "$SDK" -resource-dir "$SDK/usr/lib/swift" -use-ld=lld -Xcc -I"$CLANG_INC" -Xcc -include -Xcc stdbool.h -Xcc -D__BEGIN_DECLS= -Xcc -D__END_DECLS= -Xcc -DOS_ASSUME_PTR_ABI_SINGLE_BEGIN= -Xcc -DOS_ASSUME_PTR_ABI_SINGLE_END= -Xcc -D__dead2= -Xcc -D__pure2= -Xcc -D__unused= -Xcc -D__printflike= -Xcc -D__scanflike= \
