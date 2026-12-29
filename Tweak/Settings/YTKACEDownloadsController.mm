@@ -1458,13 +1458,13 @@ referenceSizeForHeaderInSection:(NSInteger)section {
     __weak __typeof__(self) weakSelf = self;
     __block NSUInteger index = 0;
     __block NSUInteger found = 0;
-    __block void (^step)(void);
-    step = ^{
+    NSMutableArray *holder = [NSMutableArray array];
+    void (^step)(void) = ^{
         if (index >= files.count) {
             YTKACEShowNotice([NSString stringWithFormat:
                 YTKACELocalized(@"Lyrics ready for %lu of %lu songs"),
                 (unsigned long)found, (unsigned long)files.count]);
-            step = nil;
+            [holder removeAllObjects];
             return;
         }
         NSURL *URL = files[index++];
@@ -1475,9 +1475,12 @@ referenceSizeForHeaderInSection:(NSInteger)section {
                           meta[@"artist"], meta[@"album"], duration,
             ^(NSDictionary *lyrics) {
                 if (lyrics != nil) found++;
-                if (weakSelf != nil) step();
+                if (weakSelf != nil && holder.count != 0) {
+                    ((void (^)(void))holder[0])();
+                }
             });
     };
+    [holder addObject:step];
     step();
 }
 
@@ -1522,14 +1525,14 @@ referenceSizeForHeaderInSection:(NSInteger)section {
         handler:^(__unused UIAlertAction *action) {
             __block NSUInteger index = 0;
             __block NSUInteger fixed = 0;
-            __block void (^step)(void);
-            step = ^{
+            NSMutableArray *holder = [NSMutableArray array];
+            void (^step)(void) = ^{
                 if (index >= queue.count) {
                     YTKACEShowNotice([NSString stringWithFormat:
                         YTKACELocalized(@"Covers found for %lu of %lu songs"),
                         (unsigned long)fixed, (unsigned long)queue.count]);
                     [weakSelf reloadFiles];
-                    step = nil;
+                    [holder removeAllObjects];
                     return;
                 }
                 NSURL *URL = queue[index++];
@@ -1548,9 +1551,12 @@ referenceSizeForHeaderInSection:(NSInteger)section {
                                 YTKACEInvalidateMediaInfo(URL);
                             }
                         }
-                        step();
+                        if (holder.count != 0) {
+                            ((void (^)(void))holder[0])();
+                        }
                     });
             };
+            [holder addObject:step];
             step();
         }]];
     [alert addAction:[UIAlertAction actionWithTitle:YTKACELocalized(@"Cancel")
