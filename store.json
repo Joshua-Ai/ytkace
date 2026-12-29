@@ -87,6 +87,15 @@
       ],
       "versions": [
         {
+          "version": "21.51.37",
+          "buildVersion": "21.51.37",
+          "date": "2026-12-29T19:53:04Z",
+          "localizedDescription": "Music version v1.36\n\nImprovements\n\u2022 Swiping the album cover to skip 5 seconds now slides the cover with your finger, shows the +5s/-5s badge on that side, then springs back",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.36.0/YTKACE-music-ios17.ipa",
+          "size": 145917405,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "21.51.36",
           "buildVersion": "21.51.36",
           "date": "2026-12-29T19:32:26Z",
