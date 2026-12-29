@@ -192,6 +192,8 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 @property(nonatomic, copy) NSURL *lyricsURL;
 @property(nonatomic, assign) BOOL dismissingPlayer;
 @property(nonatomic, assign) CGFloat dismissOffset;
+@property(nonatomic, assign) BOOL dismissDragLocked;
+@property(nonatomic, assign) BOOL dismissDragRejected;
 @property(nonatomic, strong) UIView *backgroundView;
 @property(nonatomic, strong) UIView *morphCard;
 @property(nonatomic, strong) UIView *morphProgress;
@@ -1580,14 +1582,17 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
     // in the first few percent, while they still overlap exactly.
     CGFloat snapshotAlpha = MIN(MAX(e / 0.08, 0.0), 1.0);
 
-    self.backgroundView.alpha = 1.0 - e;
+    // Keep the tinted background solid for the first half, then fade:
+    // fading from frame one let the list + queue header ghost through
+    // behind the still-large cover (glitch frames in Joshua's video).
+    self.backgroundView.alpha = e < 0.5 ? 1.0 : 1.0 - (e - 0.5) * 2.0;
     self.topBar.alpha = fade;
     self.slider.alpha = fade;
     self.elapsedLabel.alpha = fade;
     self.durationLabel.alpha = fade;
     self.repeatButton.alpha = fade;
     self.shuffleButton.alpha = fade;
-    self.queuePanel.alpha = fade;
+    self.queuePanel.alpha = MAX(0.0, 1.0 - e * 2.4);
     self.queuePanel.transform =
         CGAffineTransformMakeTranslation(0.0, e * 48.0);
     if (self.lyricsVisible) {
@@ -1740,31 +1745,44 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
     if (pan.state == UIGestureRecognizerStateBegan) {
         [self.view.layer removeAllAnimations];
         self.dismissOffset = 0.0;
+        self.dismissDragLocked = NO;
+        self.dismissDragRejected = NO;
     } else if (pan.state == UIGestureRecognizerStateChanged) {
-        if (fabs(translation.x) > fabs(translation.y) * 1.25 &&
-            self.dismissOffset <= 0.0) {
-            return;
+        // Dead zone + direction lock (was: any downward drift moved the
+        // morph, and a small flick minimised - too sensitive). The drag
+        // must travel 28pt, clearly more down than sideways, before the
+        // morph starts tracking; a sideways-first drag is rejected for
+        // the whole gesture.
+        if (!self.dismissDragLocked && !self.dismissDragRejected) {
+            if (fabs(translation.x) > 20.0 &&
+                fabs(translation.x) > fabs(translation.y)) {
+                self.dismissDragRejected = YES;
+                return;
+            }
+            if (translation.y < 28.0 ||
+                translation.y < fabs(translation.x) * 1.5) {
+                return;
+            }
+            self.dismissDragLocked = YES;
         }
-        CGFloat offset = translation.y;
+        if (self.dismissDragRejected) return;
+        CGFloat offset = MAX(translation.y - 28.0, 0.0);
         self.dismissOffset = offset;
-        if (offset < 0.0) {
-            [self applyMorphProgress:0.0];
-            self.view.transform = CGAffineTransformMakeTranslation(
-                0.0, MAX(offset * 0.18, -14.0));
-        } else {
-            self.view.transform = CGAffineTransformIdentity;
-            // Finger-tracked morph into the mini bar.
-            [self applyMorphProgress:offset / 260.0];
-        }
+        self.view.transform = CGAffineTransformIdentity;
+        [self applyMorphProgress:offset / 340.0];
     } else if (pan.state == UIGestureRecognizerStateEnded ||
                pan.state == UIGestureRecognizerStateCancelled ||
                pan.state == UIGestureRecognizerStateFailed) {
         CGFloat offset = MAX(self.dismissOffset, 0.0);
-        CGFloat projected = offset + velocity.y * 0.22;
+        CGFloat projected = offset + velocity.y * 0.16;
+        // Deliberate swipe only: long drag, or a fast flick after a
+        // real drag. Small flicks / short drags snap back.
         BOOL shouldMinimise = pan.state == UIGestureRecognizerStateEnded &&
-            fabs(translation.x) < MAX(offset, 60.0) &&
-            (offset > 100.0 || projected > 180.0 ||
-             (velocity.y > 700.0 && offset > 30.0));
+            self.dismissDragLocked &&
+            (offset > 150.0 || projected > 280.0 ||
+             (velocity.y > 1000.0 && offset > 80.0));
+        self.dismissDragLocked = NO;
+        self.dismissDragRejected = NO;
         if (shouldMinimise) {
             [self minimizeWithVelocity:velocity.y];
         } else {

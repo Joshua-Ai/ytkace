@@ -672,36 +672,40 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
     if (self.dismissing) return;
     self.dismissing = YES;
     self.interacting = NO;
-    // Teardown order matters (swipe-dismiss crashed the app): cancel
-    // every gesture and the layout timer first, stop playback now
-    // while the card is still in the window, then slide the card out
-    // and remove it exactly once. Previously stop ran in the
-    // animation completion while the 0.35s timer kept laying out /
-    // re-adding the card and refresh removed it mid-gesture.
-    for (UIGestureRecognizer *recognizer in self.card.gestureRecognizers) {
-        recognizer.enabled = NO;
-        recognizer.enabled = YES;
-    }
+    // Crash fix, second attempt: v1.31 stopped playback synchronously
+    // inside the gesture handler, which synchronously posted DidStop,
+    // tore down remote commands / PiP / Now Playing and re-entered UI
+    // code while UIKit was still dispatching the pan's Ended state -
+    // and it still crashed on device. Now: pause only (no teardown,
+    // no notifications), slide the card out, remove it, and only then
+    // run the full stop on the next runloop turn, outside both the
+    // gesture dispatch and the animation. Gesture recognizers are
+    // left alone (toggling enabled mid-dispatch is itself unsafe);
+    // interaction is disabled on the card instead.
     self.card.userInteractionEnabled = NO;
     [self.positionTimer invalidate];
     self.positionTimer = nil;
-    [self closePlayback];
+    [YTKACEDownloadPlaybackSession.sharedSession.player pause];
     CGFloat distance = CGRectGetWidth(self.card.window.bounds);
     if (distance <= 0.0) distance = CGRectGetWidth(UIScreen.mainScreen.bounds);
+    UIView *card = self.card;
     [UIView animateWithDuration:0.25 delay:0.0
                         options:UIViewAnimationOptionCurveEaseOut |
                             UIViewAnimationOptionBeginFromCurrentState
                      animations:^{
-        self.card.center = CGPointMake(self.card.center.x + direction * distance,
-                                       self.card.center.y + velocity.y * 0.08);
-        self.card.alpha = 0.0;
+        card.center = CGPointMake(card.center.x + direction * distance,
+                                  card.center.y + velocity.y * 0.08);
+        card.alpha = 0.0;
     } completion:^(__unused BOOL finished) {
-        [self.card.layer removeAllAnimations];
-        [self.card removeFromSuperview];
-        self.card.alpha = 1.0;
-        self.card.userInteractionEnabled = YES;
+        [card.layer removeAllAnimations];
+        [card removeFromSuperview];
+        card.alpha = 1.0;
+        card.userInteractionEnabled = YES;
         self.interacting = NO;
         self.dismissing = NO;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self closePlayback];
+        });
     }];
 }
 

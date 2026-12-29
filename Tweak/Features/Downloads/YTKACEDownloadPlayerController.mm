@@ -1027,8 +1027,13 @@ static void YTKACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
     self.shuffleEnabled = NO;
     [self saveQueueState];
     [self releaseRemoteCommands];
-    [NSNotificationCenter.defaultCenter
-        postNotificationName:YTKACEDownloadPlaybackDidStopNotification object:self];
+    // Async: synchronous DidStop re-entered UI observers (mini bars)
+    // inside whatever called stop - including a gesture handler.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [NSNotificationCenter.defaultCenter
+            postNotificationName:YTKACEDownloadPlaybackDidStopNotification
+                          object:self];
+    });
 }
 
 - (void)itemDidEnd:(NSNotification *)notification {
