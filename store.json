@@ -51,12 +51,12 @@
       ],
       "versions": [
         {
-          "version": "21.51.31",
-          "buildVersion": "21.51.31",
-          "date": "2026-12-29T11:37:27Z",
-          "localizedDescription": "YTKACE Enhanced v1.30\n\nFixes\n\u2022 Queue now shows the same clean song names and artists as your playlist \u2014 no more \"- Topic\" or \"(From ...)\" clutter\n\u2022 Full-player cover is a bit smaller and centred",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.30.0/YTKACE-music-ios17.ipa",
-          "size": 145912746,
+          "version": "21.51.32",
+          "buildVersion": "21.51.32",
+          "date": "2026-12-29T12:31:20Z",
+          "localizedDescription": "YTKACE Enhanced v1.31\n\nFixes\n• Swiping the mini player away no longer crashes the app",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.31.0/YTKACE-music-ios17.ipa",
+          "size": 145913584,
           "minOSVersion": "17.0"
         }
       ],
