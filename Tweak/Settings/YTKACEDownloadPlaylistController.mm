@@ -568,6 +568,63 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
     [self presentViewController:navigation animated:YES completion:nil];
 }
 
+
+// Normalises a title/artist so the same song from different uploads
+// ("Song (Official Audio)", "Song ft. X", "Song - Remastered") groups
+// together, while live/acoustic/remix versions stay separate.
+static NSString *YTKACENormalizedSongKey(NSString *title, NSString *artist) {
+    NSString *raw = [NSString stringWithFormat:@"%@ %@",
+        title ?: @"", artist ?: @""].lowercaseString;
+    NSMutableArray<NSString *> *markers = [NSMutableArray array];
+    for (NSString *marker in @[@"live", @"acoustic", @"remix",
+                               @"instrumental", @"sped up", @"slowed"]) {
+        if ([raw containsString:marker]) [markers addObject:marker];
+    }
+    NSMutableString *clean = [NSMutableString string];
+    NSInteger depth = 0;
+    for (NSUInteger i = 0; i < (title ?: @"").length; i++) {
+        unichar c = [(title ?: @"") characterAtIndex:i];
+        if (c == '(' || c == '[') { depth++; continue; }
+        if (c == ')' || c == ']') { if (depth > 0) depth--; continue; }
+        if (depth == 0) [clean appendFormat:@"%C", c];
+    }
+    NSString *text = clean.lowercaseString;
+    for (NSString *cut in @[@" feat.", @" feat ", @" ft.", @" ft ",
+                            @" featuring ", @" - official", @" official"]) {
+        NSRange range = [text rangeOfString:cut];
+        if (range.location != NSNotFound) {
+            text = [text substringToIndex:range.location];
+        }
+    }
+    NSMutableArray<NSString *> *words = [NSMutableArray array];
+    NSSet<NSString *> *drop = [NSSet setWithArray:@[
+        @"official", @"audio", @"video", @"lyrics", @"lyric", @"hd",
+        @"4k", @"remaster", @"remastered", @"explicit", @"clean",
+        @"visualizer", @"mv"]];
+    for (NSString *word in [text componentsSeparatedByCharactersInSet:
+            [NSCharacterSet alphanumericCharacterSet].invertedSet]) {
+        if (word.length != 0 && ![drop containsObject:word]) {
+            [words addObject:word];
+        }
+    }
+    NSString *artistKey = (artist ?: @"").lowercaseString;
+    for (NSString *cut in @[@" feat.", @" ft.", @" featuring ",
+                            @" & ", @" x ", @",", @" - topic"]) {
+        NSRange range = [artistKey rangeOfString:cut];
+        if (range.location != NSNotFound) {
+            artistKey = [artistKey substringToIndex:range.location];
+        }
+    }
+    artistKey = [[artistKey componentsSeparatedByCharactersInSet:
+        [NSCharacterSet alphanumericCharacterSet].invertedSet]
+        componentsJoinedByString:@" "];
+    return [NSString stringWithFormat:@"%@|%@|%@",
+        [words componentsJoinedByString:@" "],
+        [artistKey stringByTrimmingCharactersInSet:
+            NSCharacterSet.whitespaceCharacterSet],
+        [markers componentsJoinedByString:@","]];
+}
+
 // Duplicates are judged inside this playlist only: the same song in two
 // different playlists is fine and never flagged. Removing extras only
 // drops entries from this list; downloads and other playlists are kept.
@@ -583,11 +640,12 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
         if (URL == nil) continue;
         NSDictionary *meta = YTKACEDisplayMusicMetadata(URL);
         NSString *videoID = YTKACEStoredVideoID(URL);
-        NSString *groupKey = videoID.length != 0
-            ? [@"id:" stringByAppendingString:videoID]
-            : [NSString stringWithFormat:@"%@|%@",
-                [(meta[@"title"] ?: @"") lowercaseString],
-                [(meta[@"artist"] ?: @"") lowercaseString]];
+        // Smart grouping: normalised title+artist catches the same song
+        // from different uploads; video ID is the fallback.
+        NSString *groupKey = [(meta[@"title"] ?: @"") length] != 0
+            ? YTKACENormalizedSongKey(meta[@"title"], meta[@"artist"])
+            : (videoID.length != 0
+                ? [@"id:" stringByAppendingString:videoID] : key);
         if (groupKey.length <= 1) continue;
         if (groups[groupKey] == nil) groups[groupKey] = [NSMutableArray array];
         [groups[groupKey] addObject:key];
@@ -629,11 +687,12 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
                 if (URL != nil) {
                     NSDictionary *meta = YTKACEDisplayMusicMetadata(URL);
                     NSString *videoID = YTKACEStoredVideoID(URL);
-                    groupKey = videoID.length != 0
-                        ? [@"id:" stringByAppendingString:videoID]
-                        : [NSString stringWithFormat:@"%@|%@",
-                            [(meta[@"title"] ?: @"") lowercaseString],
-                            [(meta[@"artist"] ?: @"") lowercaseString]];
+                    groupKey = [(meta[@"title"] ?: @"") length] != 0
+                        ? YTKACENormalizedSongKey(meta[@"title"],
+                                                  meta[@"artist"])
+                        : (videoID.length != 0
+                            ? [@"id:" stringByAppendingString:videoID]
+                            : key);
                 }
                 if ([seen containsObject:groupKey]) continue;
                 [seen addObject:groupKey];
@@ -650,6 +709,52 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
     [self presentViewController:alert animated:YES completion:nil];
 }
 
+
+- (void)exportPlaylist {
+    YTKACEDownloadPlaylistStore *store = YTKACEDownloadPlaylistStore.sharedStore;
+    NSDictionary<NSString *, NSURL *> *library = [store libraryFilesByKey];
+    NSMutableString *text = [NSMutableString stringWithFormat:
+        @"YTKACE Enhanced — %@ (%lu)\n\n", self.playlist.title,
+        (unsigned long)self.playlist.items.count];
+    NSUInteger number = 1;
+    for (NSString *key in self.playlist.items) {
+        NSURL *URL = [store URLForKey:key library:library];
+        if (URL == nil) continue;
+        NSDictionary *meta = YTKACEDisplayMusicMetadata(URL);
+        NSMutableString *line = [NSMutableString stringWithFormat:@"%lu. %@",
+            (unsigned long)number++,
+            meta[@"title"] ?: URL.lastPathComponent];
+        if ([meta[@"artist"] length] != 0) {
+            [line appendFormat:@" — %@", meta[@"artist"]];
+        }
+        if ([meta[@"album"] length] != 0) {
+            [line appendFormat:@" (%@)", meta[@"album"]];
+        }
+        NSString *videoID = YTKACEStoredVideoID(URL);
+        if (videoID.length != 0) {
+            [line appendFormat:@"\nhttps://music.youtube.com/watch?v=%@",
+                videoID];
+        }
+        [text appendFormat:@"%@\n", line];
+    }
+    NSString *safe = [self.playlist.title
+        stringByReplacingOccurrencesOfString:@"/" withString:@"-"];
+    NSURL *out = [NSURL fileURLWithPath:
+        [NSTemporaryDirectory() stringByAppendingPathComponent:
+            [NSString stringWithFormat:@"YTKACE-%@.txt",
+                safe.length != 0 ? safe : @"Playlist"]]];
+    if (![text writeToURL:out atomically:YES
+                 encoding:NSUTF8StringEncoding error:nil]) {
+        YTKACEShowNotice(YTKACELocalized(@"Export failed"));
+        return;
+    }
+    UIActivityViewController *share = [[UIActivityViewController alloc]
+        initWithActivityItems:@[out] applicationActivities:nil];
+    share.popoverPresentationController.sourceView = self.moreButton;
+    share.popoverPresentationController.sourceRect = self.moreButton.bounds;
+    [self presentViewController:share animated:YES completion:nil];
+}
+
 - (void)showMenu {
     YTKACEDownloadPlaylistStore *store = YTKACEDownloadPlaylistStore.sharedStore;
     YTKACEDownloadPlaylist *playlist = self.playlist;
@@ -658,6 +763,9 @@ static UIImage *YTKACEPlaylistSymbol(NSString *name, CGFloat size) {
     [actions addObject:@{@"title": YTKACELocalized(@"Add videos"),
                          @"icon": YTKACEPlaylistSymbol(@"plus", 17.0),
                          @"handler": ^{ [weakSelf addVideos]; }}];
+    [actions addObject:@{@"title": YTKACELocalized(@"Export this playlist"),
+                         @"icon": YTKACEPlaylistSymbol(@"square.and.arrow.up", 17.0),
+                         @"handler": ^{ [weakSelf exportPlaylist]; }}];
     [actions addObject:@{@"title": YTKACELocalized(@"Find duplicates in this playlist"),
                          @"subtitle": YTKACELocalized(@"Same song in other playlists is fine"),
                          @"icon": YTKACEPlaylistSymbol(@"doc.on.doc", 17.0),
