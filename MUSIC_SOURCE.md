@@ -43,4 +43,4 @@ Fixes
 Only include sections that apply (New / Fixes / Improvements), only this update's changes.
 - SideStore screenshots are the 4 `-v7.png` files in `screenshots/enhanced/` (music-downloads, synced-lyrics, settings, playlist-tools; romanised-lyrics removed, first pic bottom tab bar cropped). Preserve `screenshots`/`screenshotURLs` v5 fields when updating the version entry.
 
-Screenshot order v7: music-downloads, mini-player, synced-lyrics, playlist-tools, settings. Preserve screenshots/screenshotURLs on releases.
+Screenshot order: v7 enhanced first (music-downloads, mini-player, synced-lyrics, playlist-tools, settings), then official YTKACE `-v8` cards for unchanged areas (official-video-download, official-video-player, official-shorts, official-sponsorblock, official-player-settings, official-tabs; no profile picture). Preserve screenshots/screenshotURLs on releases.
