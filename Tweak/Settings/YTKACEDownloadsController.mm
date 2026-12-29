@@ -16,6 +16,7 @@
 #import "../Features/Downloads/DownloadProgressView.h"
 #import "../Features/Downloads/DownloadPlaylists.h"
 #import "../Features/Downloads/MusicMetadata.h"
+#import "../Features/Downloads/Lyrics.h"
 #import "YTKACEDownloadPlaylistController.h"
 
 #import <AVFoundation/AVFoundation.h>
@@ -272,12 +273,18 @@ static NSString *YTKACEFileDetailsText(NSURL *URL, long long size) {
         self.cardView.frame = CGRectMake(12.0, 6.0, width - 24.0, height - 12.0);
         CGFloat cardWidth = CGRectGetWidth(self.cardView.bounds);
         CGFloat cardHeight = CGRectGetHeight(self.cardView.bounds);
-        CGFloat thumbWidth = self.isPlaylistCell ? cardHeight : round(cardHeight * 16.0 / 9.0);
-        self.thumbnailView.frame = CGRectMake(0.0, 0.0, thumbWidth, cardHeight);
-        self.placeholderView.frame = CGRectMake((thumbWidth - 40.0) * 0.5, (cardHeight - 40.0) * 0.5, 40.0, 40.0);
-        self.resolutionLabel.frame = CGRectMake(6.0, cardHeight - 24.0, 42.0, 18.0);
-        self.durationLabel.frame = CGRectMake(thumbWidth - 50.0, cardHeight - 24.0, 44.0, 18.0);
-        CGFloat textX = thumbWidth + 12.0;
+        // Playlist covers: a touch smaller than the row, nudged right
+        // and centred, instead of filling the full row height.
+        CGFloat thumbWidth = self.isPlaylistCell ? MAX(44.0, cardHeight - 10.0)
+                                                 : round(cardHeight * 16.0 / 9.0);
+        CGFloat thumbX = self.isPlaylistCell ? 8.0 : 0.0;
+        CGFloat thumbY = self.isPlaylistCell ? (cardHeight - thumbWidth) * 0.5 : 0.0;
+        CGFloat thumbHeight = self.isPlaylistCell ? thumbWidth : cardHeight;
+        self.thumbnailView.frame = CGRectMake(thumbX, thumbY, thumbWidth, thumbHeight);
+        self.placeholderView.frame = CGRectMake((thumbWidth - 40.0) * 0.5, (thumbHeight - 40.0) * 0.5, 40.0, 40.0);
+        self.resolutionLabel.frame = CGRectMake(thumbX + 6.0, thumbY + thumbHeight - 24.0, 42.0, 18.0);
+        self.durationLabel.frame = CGRectMake(thumbX + thumbWidth - 50.0, thumbY + thumbHeight - 24.0, 44.0, 18.0);
+        CGFloat textX = thumbX + thumbWidth + 12.0;
         CGFloat textWidth = MAX(0.0, cardWidth - textX);
         CGFloat nameHeight = ceil([self.nameLabel sizeThatFits:CGSizeMake(textWidth, 38.0)].height);
         nameHeight = MAX(18.0, MIN(38.0, nameHeight));
@@ -794,7 +801,7 @@ static void YTKACEStoreMode(NSString *field, NSInteger segment, NSInteger mode) 
         [self.segmentedControl.topAnchor constraintEqualToAnchor:self.libraryTitleLabel.bottomAnchor constant:7.0],
         [self.segmentedControl.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:14.0],
         [self.segmentedControl.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-14.0],
-        [self.segmentedControl.heightAnchor constraintEqualToConstant:32.0],
+        [self.segmentedControl.heightAnchor constraintEqualToConstant:30.0],
         [self.searchBar.topAnchor constraintEqualToAnchor:self.segmentedControl.bottomAnchor constant:8.0],
         [self.searchBar.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:14.0],
         [self.searchBar.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-14.0],
@@ -1353,11 +1360,202 @@ referenceSizeForHeaderInSection:(NSInteger)section {
             [weakSelf exportSongList];
         }];
     if (exportSheetAction != nil) [actions addObject:exportSheetAction];
+    NSArray<NSArray<NSString *> *> *toolRows = @[
+        @[YTKACELocalized(@"Download lyrics for all songs"), @"text.quote"],
+        @[YTKACELocalized(@"Storage breakdown"), @"internaldrive"],
+        @[YTKACELocalized(@"Fix missing covers"), @"photo.badge.plus"],
+    ];
+    for (NSArray<NSString *> *row in toolRows) {
+        NSString *title = row[0];
+        id toolAction = [self nativeActionWithTitle:title asset:@""
+            symbol:row[1]
+            handler:^(__unused UIAlertAction *alertAction) {
+                if ([title isEqualToString:
+                        YTKACELocalized(@"Download lyrics for all songs")]) {
+                    [weakSelf downloadLyricsForAllSongs];
+                } else if ([title isEqualToString:
+                        YTKACELocalized(@"Storage breakdown")]) {
+                    [weakSelf showStorageBreakdown];
+                } else {
+                    [weakSelf showCoverFixQueue];
+                }
+            }];
+        if (toolAction != nil) [actions addObject:toolAction];
+    }
     if ([self presentNativeLibrarySheetWithTitle:YTKACELocalized(@"View Options")
                                          actions:actions sourceView:sender]) {
         return;
     }
     self.libraryButton.showsMenuAsPrimaryAction = YES;
+}
+
+
+- (long long)totalBytesForFiles:(NSArray<NSURL *> *)files {
+    long long total = 0;
+    for (NSURL *URL in files) {
+        NSNumber *size = nil;
+        [URL getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
+        total += size.longLongValue;
+    }
+    return total;
+}
+
+- (void)showStorageBreakdown {
+    NSMutableArray<NSString *> *lines = [NSMutableArray array];
+    long long grand = 0;
+    for (NSString *category in @[@"Audio", @"Video", @"Shorts"]) {
+        NSArray<NSURL *> *files = YTKACEDownloadedMediaFiles(@[category]);
+        long long bytes = [self totalBytesForFiles:files];
+        grand += bytes;
+        [lines addObject:[NSString stringWithFormat:@"%@: %@ (%lu)",
+            YTKACELocalized(category),
+            [NSByteCountFormatter stringFromByteCount:bytes
+                countStyle:NSByteCountFormatterCountStyleFile],
+            (unsigned long)files.count]];
+    }
+    YTKACEDownloadPlaylistStore *store = YTKACEDownloadPlaylistStore.sharedStore;
+    NSDictionary<NSString *, NSURL *> *library = [store libraryFilesByKey];
+    NSMutableArray<NSString *> *playlistLines = [NSMutableArray array];
+    for (YTKACEDownloadPlaylist *playlist in store.playlists) {
+        NSArray<NSURL *> *URLs = [store resolvedURLsForPlaylist:playlist
+                                                         library:library];
+        if (URLs.count == 0) continue;
+        [playlistLines addObject:[NSString stringWithFormat:@"%@: %@ (%lu)",
+            playlist.title,
+            [NSByteCountFormatter
+                stringFromByteCount:[self totalBytesForFiles:URLs]
+                countStyle:NSByteCountFormatterCountStyleFile],
+            (unsigned long)URLs.count]];
+    }
+    [playlistLines sortUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+    if (playlistLines.count != 0) {
+        [lines addObject:@""];
+        [lines addObjectsFromArray:playlistLines];
+    }
+    UIAlertController *alert = [UIAlertController
+        alertControllerWithTitle:[NSString stringWithFormat:@"%@ — %@",
+            YTKACELocalized(@"Storage"),
+            [NSByteCountFormatter stringFromByteCount:grand
+                countStyle:NSByteCountFormatterCountStyleFile]]
+        message:[lines componentsJoinedByString:@"\n"]
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:YTKACELocalized(@"OK")
+        style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+// Pre-downloads (caches) lyrics for every song so they open offline.
+// Cached songs return instantly; the rest fetch one at a time.
+- (void)downloadLyricsForAllSongs {
+    NSArray<NSURL *> *files = YTKACEDownloadedMediaFiles(@[@"Audio"]);
+    if (files.count == 0) {
+        YTKACEShowNotice(YTKACELocalized(@"No songs yet"));
+        return;
+    }
+    YTKACEShowNotice([NSString stringWithFormat:
+        YTKACELocalized(@"Downloading lyrics for %lu songs…"),
+        (unsigned long)files.count]);
+    __weak __typeof__(self) weakSelf = self;
+    __block NSUInteger index = 0;
+    __block NSUInteger found = 0;
+    __block void (^step)(void);
+    step = ^{
+        if (index >= files.count) {
+            YTKACEShowNotice([NSString stringWithFormat:
+                YTKACELocalized(@"Lyrics ready for %lu of %lu songs"),
+                (unsigned long)found, (unsigned long)files.count]);
+            step = nil;
+            return;
+        }
+        NSURL *URL = files[index++];
+        NSDictionary *meta = YTKACEDisplayMusicMetadata(URL);
+        NSTimeInterval duration =
+            [YTKACECachedMediaInfo(URL)[@"duration"] doubleValue];
+        YTKACEFetchLyrics(meta[@"title"] ?: YTKACEMusicTitleForURL(URL),
+                          meta[@"artist"], meta[@"album"], duration,
+            ^(NSDictionary *lyrics) {
+                if (lyrics != nil) found++;
+                if (weakSelf != nil) step();
+            });
+    };
+    step();
+}
+
+// Songs whose cover is missing (no sidecar art, nothing embedded) form a
+// fix queue; each fix fetches real album art and writes the sidecar the
+// library/player already read. Manual covers are never touched.
+- (void)showCoverFixQueue {
+    NSMutableArray<NSURL *> *queue = [NSMutableArray array];
+    for (NSURL *URL in YTKACEDownloadedMediaFiles(@[@"Audio"])) {
+        NSURL *base = URL.URLByDeletingPathExtension;
+        BOOL sidecar = [NSFileManager.defaultManager fileExistsAtPath:
+            [base URLByAppendingPathExtension:@"jpg"].path] ||
+            [NSFileManager.defaultManager fileExistsAtPath:
+            [base URLByAppendingPathExtension:@"png"].path];
+        if (!sidecar && YTKACEMediaArtworkData(URL) == nil) {
+            [queue addObject:URL];
+        }
+    }
+    if (queue.count == 0) {
+        YTKACEShowNotice(YTKACELocalized(@"Every song already has a cover"));
+        return;
+    }
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    for (NSURL *URL in queue) {
+        if (names.count >= 12) break;
+        [names addObject:YTKACEMusicTitleForURL(URL)];
+    }
+    if (queue.count > names.count) {
+        [names addObject:[NSString stringWithFormat:@"… +%lu",
+            (unsigned long)(queue.count - names.count)]];
+    }
+    UIAlertController *alert = [UIAlertController
+        alertControllerWithTitle:[NSString stringWithFormat:
+            YTKACELocalized(@"%lu songs missing covers"),
+            (unsigned long)queue.count]
+        message:[names componentsJoinedByString:@"\n"]
+        preferredStyle:UIAlertControllerStyleAlert];
+    __weak __typeof__(self) weakSelf = self;
+    [alert addAction:[UIAlertAction
+        actionWithTitle:YTKACELocalized(@"Find covers for them")
+        style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction *action) {
+            __block NSUInteger index = 0;
+            __block NSUInteger fixed = 0;
+            __block void (^step)(void);
+            step = ^{
+                if (index >= queue.count) {
+                    YTKACEShowNotice([NSString stringWithFormat:
+                        YTKACELocalized(@"Covers found for %lu of %lu songs"),
+                        (unsigned long)fixed, (unsigned long)queue.count]);
+                    [weakSelf reloadFiles];
+                    step = nil;
+                    return;
+                }
+                NSURL *URL = queue[index++];
+                NSDictionary *meta = YTKACEDisplayMusicMetadata(URL);
+                YTKACEFetchMusicArtwork(YTKACEStoredVideoID(URL),
+                    meta[@"title"] ?: YTKACEMusicTitleForURL(URL),
+                    meta[@"artist"],
+                    ^(NSData *artwork, NSDictionary *metadata) {
+                        (void)metadata;
+                        NSData *square = YTKACESquareArtworkData(artwork);
+                        if (square != nil) {
+                            NSURL *sidecar = [URL.URLByDeletingPathExtension
+                                URLByAppendingPathExtension:@"jpg"];
+                            if ([square writeToURL:sidecar atomically:YES]) {
+                                fixed++;
+                                YTKACEInvalidateMediaInfo(URL);
+                            }
+                        }
+                        step();
+                    });
+            };
+            step();
+        }]];
+    [alert addAction:[UIAlertAction actionWithTitle:YTKACELocalized(@"Cancel")
+        style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)exportSongList {
@@ -1484,8 +1682,26 @@ referenceSizeForHeaderInSection:(NSInteger)section {
         identifier:nil handler:^(__unused UIAction *selected) {
             [weakSelf exportSongList];
         }];
+    UIAction *toolsLyrics = [UIAction
+        actionWithTitle:YTKACELocalized(@"Download lyrics for all songs")
+        image:[UIImage systemImageNamed:@"text.quote"]
+        identifier:nil handler:^(__unused UIAction *selected) {
+            [weakSelf downloadLyricsForAllSongs];
+        }];
+    UIAction *toolsStorage = [UIAction
+        actionWithTitle:YTKACELocalized(@"Storage breakdown")
+        image:[UIImage systemImageNamed:@"internaldrive"]
+        identifier:nil handler:^(__unused UIAction *selected) {
+            [weakSelf showStorageBreakdown];
+        }];
+    UIAction *toolsCovers = [UIAction
+        actionWithTitle:YTKACELocalized(@"Fix missing covers")
+        image:[UIImage systemImageNamed:@"photo.badge.plus"]
+        identifier:nil handler:^(__unused UIAction *selected) {
+            [weakSelf showCoverFixQueue];
+        }];
     self.toolsButton.menu = [UIMenu menuWithTitle:YTKACELocalized(@"Tools")
-        children:@[toolsExport]];
+        children:@[toolsExport, toolsLyrics, toolsStorage, toolsCovers]];
     self.toolsButton.showsMenuAsPrimaryAction = YES;
 }
 
