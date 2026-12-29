@@ -1015,6 +1015,21 @@ static void YTKACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
     self.sleepMinutes = 0;
     self.intendedPlaying = NO;
     [self.player pause];
+    // Tear down periodic observers too (they previously survived stop;
+    // their blocks guard on rate/currentURL, but a stopped session
+    // should hold none). beginTrackingPosition re-adds on next play.
+    if (self.sponsorObserver != nil) {
+        [self.player removeTimeObserver:self.sponsorObserver];
+        self.sponsorObserver = nil;
+    }
+    if (self.nowPlayingObserver != nil) {
+        [self.player removeTimeObserver:self.nowPlayingObserver];
+        self.nowPlayingObserver = nil;
+    }
+    if (self.resumeObserver != nil) {
+        [self.player removeTimeObserver:self.resumeObserver];
+        self.resumeObserver = nil;
+    }
     [self.player replaceCurrentItemWithPlayerItem:nil];
     self.currentURL = nil;
     self.playlist = @[];

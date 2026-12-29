@@ -836,7 +836,8 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
 
 - (void)closePlayback {
     if (YTKACEDownloadPlaybackSession.sharedSession.currentURL == nil) return;
-    [[YTKACELibraryPiP sharedPiP] stop];
+    // Session stop already stops PiP; calling it here too stopped
+    // PiP twice back-to-back (verified duplicate).
     [YTKACEDownloadPlaybackSession.sharedSession stop];
 }
 
