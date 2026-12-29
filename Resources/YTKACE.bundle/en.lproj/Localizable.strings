@@ -1509,3 +1509,16 @@ This requires a YouTube restart to take effect.";
 "Duplicate songs" = "Duplicate songs";
 "Remove %lu extras from this playlist" = "Remove %lu extras from this playlist";
 "Duplicates removed from this playlist" = "Duplicates removed from this playlist";
+
+"Export this playlist" = "Export this playlist";
+"Download lyrics for all songs" = "Download lyrics for all songs";
+"Storage breakdown" = "Storage breakdown";
+"Fix missing covers" = "Fix missing covers";
+"Storage" = "Storage";
+"No songs yet" = "No songs yet";
+"Downloading lyrics for %lu songs…" = "Downloading lyrics for %lu songs…";
+"Lyrics ready for %lu of %lu songs" = "Lyrics ready for %lu of %lu songs";
+"Every song already has a cover" = "Every song already has a cover";
+"%lu songs missing covers" = "%lu songs missing covers";
+"Find covers for them" = "Find covers for them";
+"Covers found for %lu of %lu songs" = "Covers found for %lu of %lu songs";
