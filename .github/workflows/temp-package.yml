@@ -1,0 +1,47 @@
+name: Temp Package
+on: workflow_dispatch
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: YTKACE-deb-rootless
+          path: packages
+          run-id: 52589065601
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: YTKACE-live-activity
+          path: live-activity-out
+          run-id: 52353896562
+          github-token: ${{ github.token }}
+      - name: Setup
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg zip unzip file libplist-dev libssl-dev pkg-config
+          git clone --depth 1 https://github.com/ProcursusTeam/ldid.git /tmp/ldid
+          make -C /tmp/ldid -j"$(nproc)"
+          sudo make -C /tmp/ldid install PREFIX=/usr/local
+      - name: YouTube
+        run: |
+          curl --fail --location "https://www.dropbox.com/scl/fi/8l336k7kd33agdblg9nzf/com.google.ios.youtube-21.51.1-eeveedecrypter.ipa?rlkey=283x31j2ti6uf3c9th9l3u018&st=a6omdb67&dl=1" --output YouTube.ipa
+      - name: Inject
+        id: inject
+        run: |
+          mkdir deb-root
+          dpkg-deb -x packages/*.deb deb-root
+          export LDID="$(command -v ldid)"
+          output="YTKACE_YouTube_21.51.1.ipa"
+          LIVE_ACTIVITY_DIR="$PWD/live-activity-out" SAFARI_EXTENSION_APPEX="$PWD/live-activity-out/OpenInYTKACE.appex" bash Scripts/sideload-repack.sh YouTube.ipa deb-root/var/jb/Library/MobileSubstrate/DynamicLibraries/YTKACE.dylib "$output"
+          bash Tools/verify-artifacts.sh deb-root/var/jb/Library/MobileSubstrate/DynamicLibraries/YTKACE.dylib "$output"
+          echo "ipa=$output" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: YTKACE-IPA-ios17
+          path: ${{ steps.inject.outputs.ipa }}
+          if-no-files-found: error
