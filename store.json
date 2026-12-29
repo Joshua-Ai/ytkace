@@ -51,6 +51,15 @@
       ],
       "versions": [
         {
+          "version": "21.51.30",
+          "buildVersion": "21.51.30",
+          "date": "2026-12-29T11:26:54Z",
+          "localizedDescription": "Music version v1.29\n\nNew\n• Export a single playlist from its ••• menu, in playlist order\n• Smarter duplicate finder: catches the same song from different uploads (Official Audio, ft., remastered), still per playlist only\n• Download lyrics for all songs at once, so lyrics work offline\n• Storage breakdown by Audio / Video / Shorts and per playlist\n• Fix missing covers queue finds real album art for songs without covers\n\nImprovements\n• Downloads tabs and the bottom tab bar are a tiny bit less tall\n• Playlist covers are slightly smaller and nudged right",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.29.0/YTKACE-music-ios17.ipa",
+          "size": 145912815,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "21.51.29",
           "buildVersion": "21.51.29",
           "date": "2026-12-28T20:27:49Z",
