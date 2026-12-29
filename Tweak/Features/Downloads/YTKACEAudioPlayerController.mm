@@ -1779,7 +1779,7 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
         // real drag. Small flicks / short drags snap back.
         BOOL shouldMinimise = pan.state == UIGestureRecognizerStateEnded &&
             self.dismissDragLocked &&
-            (offset > 150.0 || projected > 280.0 ||
+            (offset > 150.0 || (projected > 280.0 && offset > 60.0) ||
              (velocity.y > 1000.0 && offset > 80.0));
         self.dismissDragLocked = NO;
         self.dismissDragRejected = NO;

@@ -745,9 +745,17 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
         [window addSubview:self.card];
     }
     UIView *playerView = self.fullPlayerHiding ? YTKACEFullPlayerView() : nil;
-    if (playerView != nil && playerView.window == window &&
-        playerView.superview == window) {
-        [window insertSubview:self.card belowSubview:playerView];
+    // Presented player view sits inside a transition container, not
+    // directly in the window: walk up to the ancestor that is a direct
+    // window subview and insert below THAT. The old direct-superview
+    // check failed, fell through to bringSubviewToFront, and the bar
+    // popped in front of the morph (flash).
+    UIView *playerAncestor = playerView;
+    while (playerAncestor != nil && playerAncestor.superview != window) {
+        playerAncestor = playerAncestor.superview;
+    }
+    if (playerAncestor != nil && playerView.window == window) {
+        [window insertSubview:self.card belowSubview:playerAncestor];
     } else {
         [window bringSubviewToFront:self.card];
     }
