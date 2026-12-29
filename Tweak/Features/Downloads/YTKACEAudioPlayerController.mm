@@ -143,6 +143,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 @property(nonatomic, strong) UIImageView *artworkView;
 @property(nonatomic, strong) UILabel *seekFeedbackLabel;
 @property(nonatomic, assign) BOOL coverSeekDone;
+@property(nonatomic, assign) CGFloat coverSeekDirection;
 @property(nonatomic, strong) UILabel *positionLabel;
 @property(nonatomic, strong) UILabel *titleLabel;
 @property(nonatomic, strong) UILabel *channelLabel;
@@ -1764,27 +1765,108 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
         }];
 }
 
-// Cover swipe: right = +5s, left = -5s, once per swipe, with a pill
-// over the cover. Horizontal-only: a mostly-vertical drag is left to
-// the minimise pan (which itself rejects sideways-first drags), and
-// the two pans never recognise simultaneously.
+// Cover swipe: right = +5s, left = -5s, once per swipe. The cover
+// tracks the finger a little in the swipe direction (damped, with a
+// slight tilt/scale), the +/-5s badge pops in on that same side of
+// the cover, then the cover springs back to centre on release.
+// Horizontal-only: a mostly-vertical drag is left to the minimise
+// pan (which itself rejects sideways-first drags).
+- (void)resetCoverSeekAnimated:(BOOL)animated velocity:(CGFloat)velocity {
+    if (!animated) {
+        [self.artworkView.layer removeAllAnimations];
+        [self.seekFeedbackLabel.layer removeAllAnimations];
+        self.artworkView.transform = CGAffineTransformIdentity;
+        self.seekFeedbackLabel.alpha = 0.0;
+        self.seekFeedbackLabel.transform = CGAffineTransformIdentity;
+        return;
+    }
+    CGFloat springVelocity =
+        MIN(MAX(fabs(velocity) / 900.0, 0.0), 1.6);
+    [UIView animateWithDuration:0.48 delay:0.0
+        usingSpringWithDamping:0.72 initialSpringVelocity:springVelocity
+        options:UIViewAnimationOptionAllowUserInteraction |
+            UIViewAnimationOptionBeginFromCurrentState
+        animations:^{
+            self.artworkView.transform = CGAffineTransformIdentity;
+        } completion:nil];
+    // Let the badge linger a beat after a successful seek so it can
+    // be read, then fade it where it sits (no slide back to centre).
+    NSTimeInterval delay = self.coverSeekDone ? 0.38 : 0.0;
+    [UIView animateWithDuration:0.30 delay:delay
+        options:UIViewAnimationOptionCurveEaseOut |
+            UIViewAnimationOptionBeginFromCurrentState
+        animations:^{
+            self.seekFeedbackLabel.alpha = 0.0;
+        } completion:^(__unused BOOL finished) {
+            if (self.seekFeedbackLabel.alpha == 0.0) {
+                self.seekFeedbackLabel.transform =
+                    CGAffineTransformIdentity;
+            }
+        }];
+}
+
 - (void)coverPanned:(UIPanGestureRecognizer *)pan {
-    if (self.dismissingPlayer || self.lyricsVisible) return;
+    if (self.dismissingPlayer || self.lyricsVisible) {
+        [self resetCoverSeekAnimated:NO velocity:0.0];
+        return;
+    }
     CGPoint translation = [pan translationInView:self.artworkView];
     CGPoint velocity = [pan velocityInView:self.artworkView];
     if (pan.state == UIGestureRecognizerStateBegan) {
         self.coverSeekDone = NO;
+        self.coverSeekDirection = 0.0;
+        [self resetCoverSeekAnimated:NO velocity:0.0];
         return;
     }
-    if (pan.state != UIGestureRecognizerStateChanged || self.coverSeekDone) {
+    if (pan.state == UIGestureRecognizerStateEnded ||
+        pan.state == UIGestureRecognizerStateCancelled ||
+        pan.state == UIGestureRecognizerStateFailed) {
+        [self resetCoverSeekAnimated:YES velocity:velocity.x];
         return;
     }
+    if (pan.state != UIGestureRecognizerStateChanged) return;
+
     BOOL horizontal = fabs(translation.x) > fabs(translation.y) * 1.5;
+    if (!horizontal) {
+        // Vertical drag belongs to minimise; don't fight it.
+        if (!self.coverSeekDone) {
+            [self resetCoverSeekAnimated:YES velocity:0.0];
+        }
+        return;
+    }
+
+    CGFloat direction = translation.x > 0.0 ? 1.0 : -1.0;
+    self.coverSeekDirection = direction;
+    // Damped follow: moves with the finger at first, easing towards
+    // a ~30pt cap so the cover nudges rather than leaving its slot.
+    CGFloat slide = direction * 30.0 *
+        (1.0 - exp(-fabs(translation.x) / 38.0));
+    CGFloat progress = MIN(fabs(translation.x) / 44.0, 1.0);
+    CGAffineTransform cover = CGAffineTransformMakeTranslation(slide, 0.0);
+    cover = CGAffineTransformRotate(cover, direction * 0.012 * progress);
+    CGFloat scale = 1.0 - 0.015 * progress;
+    cover = CGAffineTransformScale(cover, scale, scale);
+    self.artworkView.transform = cover;
+
+    // Badge rides on the side being swiped towards, fading/scaling
+    // in as the swipe builds, fully in once the seek fires.
+    CGFloat badgeX = direction *
+        MAX(CGRectGetWidth(self.artworkView.bounds) * 0.5 - 68.0, 0.0);
+    CGFloat badgeScale = 0.82 + 0.18 * progress;
+    self.seekFeedbackLabel.text = direction > 0.0 ? @"+5s" : @"-5s";
+    [self.view bringSubviewToFront:self.seekFeedbackLabel];
+    self.seekFeedbackLabel.transform = CGAffineTransformConcat(
+        CGAffineTransformMakeScale(badgeScale, badgeScale),
+        CGAffineTransformMakeTranslation(badgeX, 0.0));
+    self.seekFeedbackLabel.alpha =
+        self.coverSeekDone ? 1.0 : MIN(MAX((fabs(translation.x) - 10.0) / 26.0, 0.0), 0.9);
+
+    if (self.coverSeekDone) return;
     BOOL farEnough = fabs(translation.x) > 44.0 ||
         (fabs(translation.x) > 24.0 && fabs(velocity.x) > 650.0);
-    if (!horizontal || !farEnough) return;
+    if (!farEnough) return;
     self.coverSeekDone = YES;
-    NSTimeInterval delta = translation.x > 0.0 ? 5.0 : -5.0;
+    NSTimeInterval delta = direction > 0.0 ? 5.0 : -5.0;
     NSTimeInterval current =
         CMTimeGetSeconds(self.session.player.currentTime);
     NSTimeInterval duration =
@@ -1797,16 +1879,27 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
     [self.session.player seekToTime:CMTimeMakeWithSeconds(target, 600)
                     toleranceBefore:kCMTimeZero
                      toleranceAfter:kCMTimeZero];
-    self.seekFeedbackLabel.text = delta > 0.0 ? @"+5s" : @"-5s";
-    [self.view bringSubviewToFront:self.seekFeedbackLabel];
-    [UIView animateWithDuration:0.12 animations:^{
-        self.seekFeedbackLabel.alpha = 1.0;
-    } completion:^(__unused BOOL finished) {
-        [UIView animateWithDuration:0.35 delay:0.45
-            options:UIViewAnimationOptionCurveEaseOut animations:^{
-                self.seekFeedbackLabel.alpha = 0.0;
-            } completion:nil];
-    }];
+    // Pop the badge on its side to confirm the seek landed.
+    self.seekFeedbackLabel.alpha = 1.0;
+    [UIView animateWithDuration:0.22 delay:0.0
+        usingSpringWithDamping:0.55 initialSpringVelocity:0.6
+        options:UIViewAnimationOptionAllowUserInteraction |
+            UIViewAnimationOptionBeginFromCurrentState
+        animations:^{
+            self.seekFeedbackLabel.transform = CGAffineTransformConcat(
+                CGAffineTransformMakeScale(1.08, 1.08),
+                CGAffineTransformMakeTranslation(badgeX, 0.0));
+        } completion:^(__unused BOOL finished) {
+            [UIView animateWithDuration:0.18 delay:0.0
+                options:UIViewAnimationOptionCurveEaseOut |
+                    UIViewAnimationOptionBeginFromCurrentState
+                animations:^{
+                    self.seekFeedbackLabel.transform =
+                        CGAffineTransformConcat(
+                            CGAffineTransformMakeScale(1.0, 1.0),
+                            CGAffineTransformMakeTranslation(badgeX, 0.0));
+                } completion:nil];
+        }];
     UIImpactFeedbackGenerator *haptic =
         [[UIImpactFeedbackGenerator alloc]
             initWithStyle:UIImpactFeedbackStyleLight];
