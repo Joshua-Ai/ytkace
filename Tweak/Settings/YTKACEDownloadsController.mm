@@ -599,7 +599,6 @@ static NSString *YTKACEFileDetailsText(NSURL *URL, long long size) {
 @property(nonatomic, strong) UICollectionView *collectionView;
 @property(nonatomic, strong) UILabel *emptyLabel;
 @property(nonatomic, strong) UIButton *libraryButton;
-@property(nonatomic, strong) UIButton *toolsButton;
 @property(nonatomic, strong) UIButton *sortButton;
 @property(nonatomic, copy) NSArray<NSURL *> *files;
 @property(nonatomic, copy) NSArray *entries;
@@ -709,16 +708,6 @@ static void YTKACEStoreMode(NSString *field, NSInteger segment, NSInteger mode) 
 
     UIButton *settingsButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.libraryButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    // Visible Tools entry in the header: Export / Find duplicates used to
-    // hide inside a fallback menu the native sheet never showed.
-    self.toolsButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [self.toolsButton setImage:[[UIImage systemImageNamed:@"wrench.and.screwdriver"]
-        imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]
-        forState:UIControlStateNormal];
-    self.toolsButton.tintColor = UIColor.labelColor;
-    self.toolsButton.accessibilityLabel = YTKACELocalized(@"Tools");
-    [self.toolsButton.widthAnchor constraintEqualToConstant:36.0].active = YES;
-    self.toolsButton.showsMenuAsPrimaryAction = YES;
     [settingsButton setImage:[[YTKACEGearImage()
         imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]
         imageWithAlignmentRectInsets:UIEdgeInsetsMake(-1.0, -1.0, -1.0, -1.0)]
@@ -747,9 +736,8 @@ static void YTKACEStoreMode(NSString *field, NSInteger segment, NSInteger mode) 
                      forControlEvents:UIControlEventTouchUpInside];
     self.addPlaylistButton.hidden = tab != YTKACEPlaylistsSegment;
     NSArray *controls = self.hidesSettingsButton
-        ? @[self.addPlaylistButton, self.toolsButton, self.libraryButton]
-        : @[self.addPlaylistButton, settingsButton, self.toolsButton,
-            self.libraryButton];
+        ? @[self.addPlaylistButton, self.libraryButton]
+        : @[self.addPlaylistButton, settingsButton, self.libraryButton];
     self.controlBar = [[UIStackView alloc] initWithArrangedSubviews:controls];
     self.controlBar.axis = UILayoutConstraintAxisHorizontal;
     self.controlBar.spacing = 4.0;
@@ -1680,17 +1668,7 @@ referenceSizeForHeaderInSection:(NSInteger)section {
         identifier:nil handler:^(__unused UIAction *selected) {
             [weakSelf exportSongList];
         }];
-    UIMenu *toolsMenu = [UIMenu menuWithTitle:YTKACELocalized(@"Tools")
-        children:@[exportAction]];
-    self.libraryButton.menu = [UIMenu menuWithTitle:@""
-        children:@[layoutMenu, sortMenu, toolsMenu]];
-    self.libraryButton.showsMenuAsPrimaryAction = NO;
-    UIAction *toolsExport = [UIAction
-        actionWithTitle:YTKACELocalized(@"Export song list")
-        image:[UIImage systemImageNamed:@"square.and.arrow.up"]
-        identifier:nil handler:^(__unused UIAction *selected) {
-            [weakSelf exportSongList];
-        }];
+    UIAction *toolsExport = exportAction;
     UIAction *toolsLyrics = [UIAction
         actionWithTitle:YTKACELocalized(@"Download lyrics for all songs")
         image:[UIImage systemImageNamed:@"text.quote"]
@@ -1709,9 +1687,13 @@ referenceSizeForHeaderInSection:(NSInteger)section {
         identifier:nil handler:^(__unused UIAction *selected) {
             [weakSelf showCoverFixQueue];
         }];
-    self.toolsButton.menu = [UIMenu menuWithTitle:YTKACELocalized(@"Tools")
+    // All former Tools actions live in View Options (sliders), in
+    // both the native sheet and this fallback menu.
+    UIMenu *toolsMenu = [UIMenu menuWithTitle:YTKACELocalized(@"Tools")
         children:@[toolsExport, toolsLyrics, toolsStorage, toolsCovers]];
-    self.toolsButton.showsMenuAsPrimaryAction = YES;
+    self.libraryButton.menu = [UIMenu menuWithTitle:@""
+        children:@[layoutMenu, sortMenu, toolsMenu]];
+    self.libraryButton.showsMenuAsPrimaryAction = NO;
 }
 
 - (void)toggleLayout {
