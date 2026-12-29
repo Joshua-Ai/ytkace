@@ -4192,7 +4192,7 @@ static BOOL YTKACEApplyPivotBarGlass(UIView *receiver, UIView *blur) {
     // bottom edge it loses that inset, and the glass would grow into the room.
     if (YTKACEIsFloatingPivotBar(receiver)) below = MAX(below, CGRectGetHeight(receiver.bounds) - 49.0);
     CGFloat itemHeight = CGRectGetHeight(receiver.bounds) - below;
-    CGFloat extra = 7.0;
+    CGFloat extra = 5.0;
     CGFloat glassHeight = MAX(itemHeight, 44.0) + extra * 2.0;
     CGFloat glassTop = covered > 0.0
         ? CGRectGetHeight(receiver.bounds) - covered - glassHeight - 4.0
