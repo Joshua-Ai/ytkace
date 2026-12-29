@@ -917,7 +917,10 @@ static void YTKACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
 - (void)setSleepMinutes:(NSInteger)minutes {
     [self.sleepTimer invalidate];
     self.sleepTimer = nil;
-    self.sleepMinutes = MAX(minutes, 0);
+    // Ivar, not self.sleepMinutes: assigning the property here called
+    // this setter again forever (stack overflow on every stop, which
+    // sets sleepMinutes = 0 - crash log 2026-12-30, depth 9150).
+    _sleepMinutes = MAX(minutes, 0);
     if (self.sleepMinutes > 0) {
         __weak YTKACEDownloadPlaybackSession *weakSelf = self;
         self.sleepTimer = [NSTimer
@@ -1012,7 +1015,7 @@ static void YTKACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
     }
     [self.sleepTimer invalidate];
     self.sleepTimer = nil;
-    self.sleepMinutes = 0;
+    _sleepMinutes = 0;
     self.intendedPlaying = NO;
     [self.player pause];
     // Tear down periodic observers too (they previously survived stop;
