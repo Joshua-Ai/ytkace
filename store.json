@@ -51,84 +51,12 @@
       ],
       "versions": [
         {
-          "version": "21.51.30",
-          "buildVersion": "21.51.30",
-          "date": "2026-12-29T11:26:54Z",
-          "localizedDescription": "Music version v1.29\n\nNew\n• Export a single playlist from its ••• menu, in playlist order\n• Smarter duplicate finder: catches the same song from different uploads (Official Audio, ft., remastered), still per playlist only\n• Download lyrics for all songs at once, so lyrics work offline\n• Storage breakdown by Audio / Video / Shorts and per playlist\n• Fix missing covers queue finds real album art for songs without covers\n\nImprovements\n• Downloads tabs and the bottom tab bar are a tiny bit less tall\n• Playlist covers are slightly smaller and nudged right",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.29.0/YTKACE-music-ios17.ipa",
-          "size": 145912815,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "21.51.29",
-          "buildVersion": "21.51.29",
-          "date": "2026-12-28T20:27:49Z",
-          "localizedDescription": "YTKACE Enhanced v1.28\n\nImprovements\n• Downloads search bar is now properly slim and sits neatly under the tabs",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.28.0/YTKACE-music-ios17.ipa",
-          "size": 145901086,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "21.51.28",
-          "buildVersion": "21.51.28",
-          "date": "2026-12-28T20:12:39Z",
-          "localizedDescription": "YTKACE Enhanced v1.27\n\nImprovements\n• Downloads search bar is slimmer, darker and properly aligned\n• The Downloads header now says Downloads\n• Playlist covers are square, with the count badge matching the song count\n• Playlist names sit closer to their song count and size",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.27.0/YTKACE-music-ios17.ipa",
-          "size": 145900813,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "21.51.25",
-          "buildVersion": "21.51.25",
-          "date": "2026-12-28T17:51:55Z",
-          "localizedDescription": "Enhanced version v1.24\n\nNew\n• Download progress on your lock screen with Live Activity — title, stage and percentage, green tick when done\n• Open in YTKACE Safari extension is back — open YouTube links from Safari straight in the app\n\nNote\n• This version uses two extra App IDs when signing (Live Activity + Safari extension)",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.24.0/YTKACE-music-ios17.ipa",
-          "size": 145888161,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "21.51.24",
-          "buildVersion": "21.51.24",
-          "date": "2026-12-28T15:15:37Z",
-          "localizedDescription": "Enhanced version v1.23\n\nImprovements\n• Song names and artists cleaned up for all your songs — featured artists added, film/series brackets removed\n• Export your song list from Downloads view options → Tools\n• Find and remove duplicate songs from Downloads view options → Tools\n• Notification when a download finishes while the app is in the background",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.23.0/YTKACE-music-ios17.ipa",
-          "size": 145799436,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "21.51.22",
-          "buildVersion": "21.51.22",
-          "date": "2026-12-28T11:45:13Z",
-          "localizedDescription": "Enhanced version v1.21\n\nFixes\n• Lock screen now shows the same clean song name and artist as in the app\n• Locking your phone no longer kills the song or removes it from the lock screen player\n• Editing a song's name or cover updates the lock screen straight away",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.21.0/YTKACE-music-ios17.ipa",
-          "size": 145791782,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "21.51.21",
-          "buildVersion": "21.51.21",
-          "date": "2026-12-28T02:21:50Z",
-          "localizedDescription": "Enhanced version v1.20\n\nNew\n• Merged upstream YTKACE v1.3.2 by itzzace\n• Queue while casting — Play next and Play last now go to the TV's queue\n• Audio Quality for downloads — choose Ask, Best, Medium or Low for smaller music files\n• Remove Membership Card option under videos\n• Swipe Speed Step — change hold speed by 0.25x or 0.5x per step\n\nImprovements\n• Playlist downloads now retry pages and songs that fail, so fewer songs go missing\n\nFixes\n• Glass tab bar no longer shows too big or too high\n• YouTube's top player buttons work again next to YTKACE's\n• DeArrow titles appear in the right place\n• Watch Later rows are properly black with OLED\n• Community posts with vertical videos are no longer treated as Shorts",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.20.0/YTKACE-music-ios17.ipa",
-          "size": 145789160,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "21.51.19",
-          "buildVersion": "21.51.19",
-          "date": "2026-12-28T01:47:15Z",
-          "localizedDescription": "Enhanced version v1.18\n\nFixes\n• Malayalam romanised lyrics now convert every word — no lines left in Malayalam script\n• Mixed-language lines romanise fully too\n\nImprovements\n• Renamed to YTKACE Enhanced",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.18.0/YTKACE-music-ios17.ipa",
-          "size": 145766882,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "21.51.18",
-          "buildVersion": "21.51.18",
-          "date": "2026-12-27T18:51:26Z",
-          "localizedDescription": "Music version v1.17\n\nImprovements\n• Romanised lyrics (Aa button) now work for more languages, not just Malayalam\n• Hindi, Punjabi, Tamil, Telugu, Kannada, Bengali, Gujarati, Odia and Urdu lyrics can show English letters underneath",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.17.0/YTKACE-music-ios17.ipa",
-          "size": 145760763,
+          "version": "21.51.31",
+          "buildVersion": "21.51.31",
+          "date": "2026-12-29T11:37:30Z",
+          "localizedDescription": "YTKACE Enhanced v1.30\n\nFixes\n\u2022 Queue now shows the same clean song names and artists as your playlist \u2014 no more \"- Topic\" or \"(From ...)\" clutter\n\u2022 Full-player cover is a bit smaller and centred",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.30.0/YTKACE-music-ios17.ipa",
+          "size": 145912746,
           "minOSVersion": "17.0"
         }
       ],
