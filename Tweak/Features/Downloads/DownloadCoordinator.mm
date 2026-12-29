@@ -4,6 +4,7 @@
 #import "DownloadLog.h"
 #import "DownloadSponsor.h"
 #import "MusicMetadata.h"
+#import "Lyrics.h"
 #import "DownloadProgressView.h"
 #import "FFmpegMuxer.h"
 #import "SABRDownloader.h"
@@ -2189,6 +2190,9 @@ static NSInteger YTKACEAudioKbps(YTKACEStreamOption *option) {
             author);
         NSMutableDictionary *metadata = [music mutableCopy];
         YTKACEStoreMusicMetadata(destination, metadata);
+        // New song: fetch its lyrics now so it works offline later.
+        // (Retried automatically if album/artist metadata lands after.)
+        YTKACEAutoDownloadLyricsForSong(destination);
         NSString *identifier = job.identifier;
         YTKACEFetchMusicArtwork(videoID, music[@"title"] ?: job.title,
                                 music[@"artist"],
@@ -2230,6 +2234,7 @@ static NSInteger YTKACEAudioKbps(YTKACEStreamOption *option) {
                             }
                             YTKACEAttachSponsorSegments(destination, videoID, author);
                             YTKACEStoreMusicMetadata(destination, metadata);
+                            YTKACEAutoDownloadLyricsForSong(destination);
                             [NSNotificationCenter.defaultCenter
                                 postNotificationName:@"YTKACEDownloadLibraryChanged"
                                               object:nil];
@@ -2250,6 +2255,7 @@ static NSInteger YTKACEAudioKbps(YTKACEStreamOption *option) {
                     // Embedding rewrites the file; restore xattr metadata.
                     YTKACEAttachSponsorSegments(destination, videoID, author);
                     YTKACEStoreMusicMetadata(destination, metadata);
+                    YTKACEAutoDownloadLyricsForSong(destination);
                     [NSNotificationCenter.defaultCenter
                         postNotificationName:@"YTKACEDownloadLibraryChanged"
                                       object:nil];

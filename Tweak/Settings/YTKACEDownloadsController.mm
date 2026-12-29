@@ -887,6 +887,9 @@ referenceSizeForHeaderInSection:(NSInteger)section {
     // Fix covers/metadata of songs downloaded before the music version,
     // in the background; the list refreshes in batches as they land.
     YTKACEBackfillOldMusicCovers();
+    // Offline songs should already carry their lyrics: silently
+    // pre-download any that are missing (existing library included).
+    YTKACEAutoDownloadLyricsForAllSongs();
 }
 
 - (void)viewWillDisappear:(BOOL)animated {

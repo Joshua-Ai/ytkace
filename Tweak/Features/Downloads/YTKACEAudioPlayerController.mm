@@ -141,6 +141,8 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     <UITableViewDataSource, UITableViewDelegate, UIGestureRecognizerDelegate>
 @property(nonatomic, strong) YTKACEDownloadPlaybackSession *session;
 @property(nonatomic, strong) UIImageView *artworkView;
+@property(nonatomic, strong) UILabel *seekFeedbackLabel;
+@property(nonatomic, assign) BOOL coverSeekDone;
 @property(nonatomic, strong) UILabel *positionLabel;
 @property(nonatomic, strong) UILabel *titleLabel;
 @property(nonatomic, strong) UILabel *channelLabel;
@@ -456,9 +458,33 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         YTKACEInterfaceSurfaceColor(self.traitCollection);
     self.artworkView.translatesAutoresizingMaskIntoConstraints = NO;
     self.artworkView.userInteractionEnabled = YES;
-    [self.artworkView addGestureRecognizer:[[UITapGestureRecognizer alloc]
-        initWithTarget:self action:@selector(toggleLyrics)]];
+    // Swipe left/right on the cover seeks -5s/+5s. Tapping the cover
+    // does nothing; lyrics are the top button only.
+    UIPanGestureRecognizer *coverPan = [[UIPanGestureRecognizer alloc]
+        initWithTarget:self action:@selector(coverPanned:)];
+    coverPan.delegate = self;
+    [self.artworkView addGestureRecognizer:coverPan];
     [self.view addSubview:self.artworkView];
+    self.seekFeedbackLabel = [UILabel new];
+    self.seekFeedbackLabel.font =
+        [UIFont systemFontOfSize:28.0 weight:UIFontWeightBold];
+    self.seekFeedbackLabel.textColor = UIColor.whiteColor;
+    self.seekFeedbackLabel.textAlignment = NSTextAlignmentCenter;
+    self.seekFeedbackLabel.backgroundColor =
+        [UIColor colorWithWhite:0.0 alpha:0.55];
+    self.seekFeedbackLabel.layer.cornerRadius = 22.0;
+    self.seekFeedbackLabel.clipsToBounds = YES;
+    self.seekFeedbackLabel.alpha = 0.0;
+    self.seekFeedbackLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:self.seekFeedbackLabel];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.seekFeedbackLabel.centerXAnchor
+            constraintEqualToAnchor:self.artworkView.centerXAnchor],
+        [self.seekFeedbackLabel.centerYAnchor
+            constraintEqualToAnchor:self.artworkView.centerYAnchor],
+        [self.seekFeedbackLabel.widthAnchor constraintEqualToConstant:104.0],
+        [self.seekFeedbackLabel.heightAnchor constraintEqualToConstant:44.0],
+    ]];
 
     self.titleLabel = [UILabel new];
     self.titleLabel.textColor = UIColor.labelColor;
@@ -1736,6 +1762,56 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
         completion:^(__unused BOOL finished) {
             if (!self.dismissingPlayer) self.dismissOffset = 0.0;
         }];
+}
+
+// Cover swipe: right = +5s, left = -5s, once per swipe, with a pill
+// over the cover. Horizontal-only: a mostly-vertical drag is left to
+// the minimise pan (which itself rejects sideways-first drags), and
+// the two pans never recognise simultaneously.
+- (void)coverPanned:(UIPanGestureRecognizer *)pan {
+    if (self.dismissingPlayer || self.lyricsVisible) return;
+    CGPoint translation = [pan translationInView:self.artworkView];
+    CGPoint velocity = [pan velocityInView:self.artworkView];
+    if (pan.state == UIGestureRecognizerStateBegan) {
+        self.coverSeekDone = NO;
+        return;
+    }
+    if (pan.state != UIGestureRecognizerStateChanged || self.coverSeekDone) {
+        return;
+    }
+    BOOL horizontal = fabs(translation.x) > fabs(translation.y) * 1.5;
+    BOOL farEnough = fabs(translation.x) > 44.0 ||
+        (fabs(translation.x) > 24.0 && fabs(velocity.x) > 650.0);
+    if (!horizontal || !farEnough) return;
+    self.coverSeekDone = YES;
+    NSTimeInterval delta = translation.x > 0.0 ? 5.0 : -5.0;
+    NSTimeInterval current =
+        CMTimeGetSeconds(self.session.player.currentTime);
+    NSTimeInterval duration =
+        CMTimeGetSeconds(self.session.player.currentItem.duration);
+    if (!isfinite(current) || current < 0.0) current = 0.0;
+    NSTimeInterval target = MAX(current + delta, 0.0);
+    if (isfinite(duration) && duration > 0.0) {
+        target = MIN(target, MAX(duration - 0.25, 0.0));
+    }
+    [self.session.player seekToTime:CMTimeMakeWithSeconds(target, 600)
+                    toleranceBefore:kCMTimeZero
+                     toleranceAfter:kCMTimeZero];
+    self.seekFeedbackLabel.text = delta > 0.0 ? @"+5s" : @"-5s";
+    [self.view bringSubviewToFront:self.seekFeedbackLabel];
+    [UIView animateWithDuration:0.12 animations:^{
+        self.seekFeedbackLabel.alpha = 1.0;
+    } completion:^(__unused BOOL finished) {
+        [UIView animateWithDuration:0.35 delay:0.45
+            options:UIViewAnimationOptionCurveEaseOut animations:^{
+                self.seekFeedbackLabel.alpha = 0.0;
+            } completion:nil];
+    }];
+    UIImpactFeedbackGenerator *haptic =
+        [[UIImpactFeedbackGenerator alloc]
+            initWithStyle:UIImpactFeedbackStyleLight];
+    [haptic impactOccurred];
+    [self refreshTime];
 }
 
 - (void)playerPanned:(UIPanGestureRecognizer *)pan {

@@ -1,4 +1,6 @@
 #import "Lyrics.h"
+#import "MusicMetadata.h"
+#import "DownloadPlaylists.h"
 #import <CommonCrypto/CommonDigest.h>
 
 static NSString *YTKACELyricsSafeString(id value) {
@@ -31,12 +33,32 @@ static NSString *YTKACELyricsCacheKey(NSString *title, NSString *artist,
 }
 
 static NSURL *YTKACELyricsCacheURL(NSString *key) {
-    NSURL *caches = [NSFileManager.defaultManager
-        URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
-    NSURL *dir = [caches URLByAppendingPathComponent:@"YTKACELyrics" isDirectory:YES];
+    // Application Support, not Caches: iOS may purge Caches, which would
+    // silently drop the offline lyrics. Old Caches entries are migrated
+    // on first read.
+    NSURL *support = [NSFileManager.defaultManager
+        URLsForDirectory:NSApplicationSupportDirectory
+        inDomains:NSUserDomainMask].firstObject;
+    NSURL *dir = [support URLByAppendingPathComponent:@"YTKACELyrics"
+                                          isDirectory:YES];
     [NSFileManager.defaultManager createDirectoryAtURL:dir
         withIntermediateDirectories:YES attributes:nil error:nil];
-    return [dir URLByAppendingPathComponent:[key stringByAppendingPathExtension:@"json"]];
+    NSURL *url = [dir URLByAppendingPathComponent:
+        [key stringByAppendingPathExtension:@"json"]];
+    if (![NSFileManager.defaultManager fileExistsAtPath:url.path]) {
+        NSURL *caches = [NSFileManager.defaultManager
+            URLsForDirectory:NSCachesDirectory
+            inDomains:NSUserDomainMask].firstObject;
+        NSURL *old = [[caches URLByAppendingPathComponent:@"YTKACELyrics"
+                                               isDirectory:YES]
+            URLByAppendingPathComponent:
+                [key stringByAppendingPathExtension:@"json"]];
+        if ([NSFileManager.defaultManager fileExistsAtPath:old.path]) {
+            [NSFileManager.defaultManager copyItemAtURL:old toURL:url
+                                                  error:nil];
+        }
+    }
+    return url;
 }
 
 static NSDictionary *YTKACELyricsFromRecord(NSDictionary *record) {
@@ -680,4 +702,82 @@ NSString *YTKACERomanisedLyrics(NSString *text) {
         }
     }
     return result;
+}
+
+// MARK: - Automatic offline lyrics
+
+static NSMutableSet<NSString *> *YTKACELyricsAutoAttempted(void) {
+    static NSMutableSet<NSString *> *attempted;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ attempted = [NSMutableSet set]; });
+    return attempted;
+}
+
+static NSMutableArray<NSURL *> *YTKACELyricsAutoQueue(void) {
+    static NSMutableArray<NSURL *> *queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ queue = [NSMutableArray array]; });
+    return queue;
+}
+
+static BOOL YTKACELyricsAutoRunning = NO;
+
+static void YTKACELyricsAutoStep(void) {
+    NSURL *fileURL = nil;
+    @synchronized (YTKACELyricsAutoQueue()) {
+        if (YTKACELyricsAutoQueue().count == 0) {
+            YTKACELyricsAutoRunning = NO;
+            return;
+        }
+        fileURL = YTKACELyricsAutoQueue().firstObject;
+        [YTKACELyricsAutoQueue() removeObjectAtIndex:0];
+    }
+    NSDictionary *meta = YTKACEDisplayMusicMetadata(fileURL);
+    NSString *title = meta[@"title"] ?: YTKACEMusicTitleForURL(fileURL);
+    NSTimeInterval duration =
+        [YTKACECachedMediaInfo(fileURL)[@"duration"] doubleValue];
+    YTKACEFetchLyrics(title, meta[@"artist"], meta[@"album"], duration,
+        ^(__unused NSDictionary *lyrics) {
+            // Small breather between songs so a big library does not
+            // hammer LRCLIB; cached songs still pass through quickly.
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                         (int64_t)(0.15 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                YTKACELyricsAutoStep();
+            });
+        });
+}
+
+void YTKACEAutoDownloadLyricsForSong(NSURL *fileURL) {
+    if (fileURL == nil) return;
+    NSDictionary *meta = YTKACEDisplayMusicMetadata(fileURL);
+    // Key includes the metadata the lyrics cache is keyed by, so a song
+    // whose album/artist lands after download is retried with the final
+    // identity, while repeat triggers for the same identity are skipped.
+    NSString *key = [NSString stringWithFormat:@"%@|%@|%@|%@",
+        fileURL.path, meta[@"title"] ?: @"", meta[@"artist"] ?: @"",
+        meta[@"album"] ?: @""];
+    BOOL shouldStart = NO;
+    @synchronized (YTKACELyricsAutoQueue()) {
+        if ([YTKACELyricsAutoAttempted() containsObject:key]) return;
+        [YTKACELyricsAutoAttempted() addObject:key];
+        [YTKACELyricsAutoQueue() addObject:fileURL];
+        if (!YTKACELyricsAutoRunning) {
+            YTKACELyricsAutoRunning = YES;
+            shouldStart = YES;
+        }
+    }
+    if (shouldStart) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            YTKACELyricsAutoStep();
+        });
+    }
+}
+
+void YTKACEAutoDownloadLyricsForAllSongs(void) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        for (NSURL *fileURL in YTKACEDownloadedMediaFiles(@[@"Audio"])) {
+            YTKACEAutoDownloadLyricsForSong(fileURL);
+        }
+    });
 }

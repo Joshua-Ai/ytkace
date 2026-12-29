@@ -12,6 +12,13 @@ void YTKACEFetchLyrics(NSString *title,
                        NSTimeInterval duration,
                        void (^completion)(NSDictionary *_Nullable lyrics));
 
+// Silently pre-downloads lyrics into the on-disk cache so offline songs
+// already have them: every existing audio download, and one song (call
+// after a new audio download lands). Sequential, deduplicated per launch,
+// safe to call repeatedly; cached songs return instantly.
+void YTKACEAutoDownloadLyricsForAllSongs(void);
+void YTKACEAutoDownloadLyricsForSong(NSURL *fileURL);
+
 // Parses LRC synced lyrics into @[@{@"time": seconds, @"text": line}, ...]
 // sorted by time. Plain lyrics become lines with time = -1.
 NSArray<NSDictionary *> *YTKACEParseLyrics(NSDictionary *lyrics);
