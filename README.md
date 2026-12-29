@@ -12,14 +12,22 @@ https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/store.json
 
 SideStore → Sources → + → paste the link → install **YTKACE Enhanced**. Requires iOS 17 or newer. Every release is also on the [Releases page](https://github.com/Joshua-Ai/ytkace-enhanced/releases) with its IPA and changelog.
 
-> Note: the optional "Open in YTKACE" Safari extension from upstream is omitted in these builds. Everything else is included, and your existing downloads are kept across updates.
+> The "Open in YTKACE" Safari extension and download Live Activity are included. Your existing downloads are kept across updates.
+
+## Screenshots
+
+Enhanced music features first, then official YTKACE screenshots (by itzzace) of areas this fork leaves unchanged.
+
+<img src="screenshots/enhanced/music-downloads-v7.png" alt="Music downloads" width="180"> <img src="screenshots/enhanced/mini-player-v7.png" alt="Mini player" width="180"> <img src="screenshots/enhanced/synced-lyrics-v7.png" alt="Synced lyrics" width="180"> <img src="screenshots/enhanced/playlist-tools-v7.png" alt="Playlist tools" width="180"> <img src="screenshots/enhanced/settings-v7.png" alt="Settings" width="180"> <img src="screenshots/enhanced/official-video-download-v8.png" alt="Download video or audio (official YTKACE screenshot)" width="180"> <img src="screenshots/enhanced/official-video-player-v8.png" alt="Downloaded video player (official)" width="180"> <img src="screenshots/enhanced/official-shorts-v8.png" alt="Shorts menu (official)" width="180"> <img src="screenshots/enhanced/official-sponsorblock-v8.png" alt="SponsorBlock and DeArrow (official)" width="180"> <img src="screenshots/enhanced/official-player-settings-v8.png" alt="Player button settings (official)" width="180"> <img src="screenshots/enhanced/official-tabs-v8.png" alt="Tab editor (official)" width="180"> 
 
 ## Enhanced music features
 
 - **Real album covers** — square YouTube Music artwork for new and older downloads (iTunes fallback), replacing video thumbnails automatically
 - **Clean song info** — tidy title and artist, "- Topic" removed, long-press any song to edit title/artist/album or change its cover
-- **Synced lyrics** — tap the cover or lyrics button; current line highlighted, tap a line to seek, plain lyrics fallback, cached offline
+- **Synced lyrics** — lyrics button on the player; current line highlighted, tap a line to seek, plain lyrics fallback, cached offline
 - **Lyrics romanisation** — Aa toggle shows English letters under Malayalam, Hindi, Punjabi, Tamil, Telugu, Kannada, Bengali, Gujarati, Odia and Urdu/Arabic lyrics
+- **Cover swipe seek** — swipe left/right on the album cover to skip back/forward 5 seconds
+- **Offline lyrics** — lyrics download automatically for existing and new songs, so they are there without a connection
 - **Spotify-style mini bar** — slim bottom bar with previous/play/next, swipe left or right to dismiss, hides on normal YouTube videos, swipe down from the full player morphs straight into it
 - **Cover-colour player** — player background tinted from the album art
 - **Downloads library** — search, sort by artist/album, Arrange A–Z in playlists (original order restorable), Downloads tab in the tab bar
