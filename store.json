@@ -51,6 +51,15 @@
       ],
       "versions": [
         {
+          "version": "21.51.34",
+          "buildVersion": "21.51.34",
+          "date": "2026-12-29T18:54:34Z",
+          "localizedDescription": "Music version v1.33\n\nFixes\n\u2022 Swiping the mini player away no longer crashes the app (found from the crash log: a sleep-timer setting was calling itself forever when playback stopped)\n\u2022 Setting a sleep timer no longer crashes either",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.33.0/YTKACE-music-ios17.ipa",
+          "size": 145913923,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "21.51.33",
           "buildVersion": "21.51.33",
           "date": "2026-12-29T13:04:50Z",
