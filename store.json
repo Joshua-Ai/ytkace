@@ -51,10 +51,19 @@
       ],
       "versions": [
         {
+          "version": "21.51.33",
+          "buildVersion": "21.51.33",
+          "date": "2026-12-29T13:04:47Z",
+          "localizedDescription": "Music version v1.32\n\nFixes\n\u2022 Swiping the mini player away no longer tears playback down mid-gesture (crash fix attempt - please test; if it still crashes, the crash log will pinpoint it)\n\u2022 Minimising is calmer: small drags and flicks no longer minimise, only a deliberate swipe down\n\u2022 Morph into the mini bar no longer flashes or shows the list ghosting through",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.32.0/YTKACE-music-ios17.ipa",
+          "size": 145913967,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "21.51.32",
           "buildVersion": "21.51.32",
           "date": "2026-12-29T12:31:20Z",
-          "localizedDescription": "YTKACE Enhanced v1.31\n\nFixes\n• Swiping the mini player away no longer crashes the app",
+          "localizedDescription": "YTKACE Enhanced v1.31\n\nFixes\n\u2022 Swiping the mini player away no longer crashes the app",
           "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.31.0/YTKACE-music-ios17.ipa",
           "size": 145913584,
           "minOSVersion": "17.0"
