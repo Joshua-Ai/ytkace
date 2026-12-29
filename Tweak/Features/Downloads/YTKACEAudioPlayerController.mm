@@ -75,8 +75,8 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         }
         NSTimeInterval duration = CMTimeGetSeconds([AVURLAsset URLAssetWithURL:URL options:nil].duration);
         info[@"duration"] = @(isfinite(duration) && duration > 0.0 ? duration : 0.0);
-        NSString *channel = YTKACEStoredChannelName(URL);
-        if (channel.length != 0) info[@"channel"] = channel;
+        NSString *artist = YTKACEMusicArtistForURL(URL);
+        if (artist.length != 0) info[@"channel"] = artist;
         dispatch_async(dispatch_get_main_queue(), ^{
             [YTKACEQueueInfoCache() setObject:info forKey:key];
             NSArray *callbacks = pending[key];
@@ -520,7 +520,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
     NSLayoutConstraint *artworkWidth = [self.artworkView.widthAnchor
-        constraintEqualToAnchor:safe.widthAnchor constant:-48.0];
+        constraintEqualToAnchor:safe.widthAnchor constant:-72.0];
     artworkWidth.priority = UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
         [top.topAnchor constraintEqualToAnchor:safe.topAnchor constant:4.0],
@@ -530,7 +530,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         [self.artworkView.topAnchor constraintEqualToAnchor:top.bottomAnchor constant:12.0],
         [self.artworkView.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
         artworkWidth,
-        [self.artworkView.widthAnchor constraintLessThanOrEqualToConstant:410.0],
+        [self.artworkView.widthAnchor constraintLessThanOrEqualToConstant:360.0],
         [self.artworkView.heightAnchor constraintEqualToAnchor:self.artworkView.widthAnchor],
         [self.titleLabel.topAnchor constraintEqualToAnchor:self.artworkView.bottomAnchor constant:16.0],
         [self.titleLabel.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:24.0],
@@ -1119,7 +1119,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     NSInteger nextIndex = self.session.currentIndex == NSNotFound ? NSNotFound : self.session.currentIndex + 1;
     NSArray<NSURL *> *playlist = self.session.playlist;
     self.queueSubtitle.text = nextIndex != NSNotFound && nextIndex < (NSInteger)playlist.count
-        ? playlist[(NSUInteger)nextIndex].lastPathComponent.stringByDeletingPathExtension
+        ? YTKACEMusicTitleForURL(playlist[(NSUInteger)nextIndex])
         : [NSString stringWithFormat:@"%lu", (unsigned long)playlist.count];
     NSInteger count = self.session.playlist.count;
     NSInteger index = self.session.currentIndex == NSNotFound
@@ -1920,7 +1920,7 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
     BOOL current = [URL isEqual:self.session.currentURL];
     UIColor *accent = YTKACEProgressScrubberTint();
     cell.URL = URL;
-    cell.title.text = URL.lastPathComponent.stringByDeletingPathExtension;
+    cell.title.text = YTKACEMusicTitleForURL(URL);
     cell.title.textColor = current ? accent : UIColor.labelColor;
     cell.playing.hidden = !current;
     cell.playing.tintColor = accent;
