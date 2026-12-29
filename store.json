@@ -40,6 +40,36 @@
           "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/settings-v7.png",
           "width": 900,
           "height": 1700
+        },
+        {
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/official-video-download-v8.png",
+          "width": 900,
+          "height": 1700
+        },
+        {
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/official-video-player-v8.png",
+          "width": 900,
+          "height": 1700
+        },
+        {
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/official-shorts-v8.png",
+          "width": 900,
+          "height": 1700
+        },
+        {
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/official-sponsorblock-v8.png",
+          "width": 900,
+          "height": 1700
+        },
+        {
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/official-player-settings-v8.png",
+          "width": 900,
+          "height": 1700
+        },
+        {
+          "imageURL": "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/official-tabs-v8.png",
+          "width": 900,
+          "height": 1700
         }
       ],
       "screenshotURLs": [
@@ -47,9 +77,33 @@
         "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/mini-player-v7.png",
         "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/synced-lyrics-v7.png",
         "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/playlist-tools-v7.png",
-        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/settings-v7.png"
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/settings-v7.png",
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/official-video-download-v8.png",
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/official-video-player-v8.png",
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/official-shorts-v8.png",
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/official-sponsorblock-v8.png",
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/official-player-settings-v8.png",
+        "https://raw.githubusercontent.com/Joshua-Ai/ytkace-enhanced/main/screenshots/enhanced/official-tabs-v8.png"
       ],
       "versions": [
+        {
+          "version": "21.51.36",
+          "buildVersion": "21.51.36",
+          "date": "2026-12-29T19:32:26Z",
+          "localizedDescription": "Music version v1.35\n\nImprovements\n\u2022 The wrench Tools button is gone \u2014 Export song list, Download lyrics for all songs, Storage breakdown and Fix missing covers now all live in the sliders View Options menu",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.35.0/YTKACE-music-ios17.ipa",
+          "size": 145915801,
+          "minOSVersion": "17.0"
+        },
+        {
+          "version": "21.51.35",
+          "buildVersion": "21.51.35",
+          "date": "2026-12-29T19:32:26Z",
+          "localizedDescription": "Music version v1.34\n\nNew\n\u2022 Swipe left or right on the album cover to skip back or forward 5 seconds\n\u2022 Lyrics now download automatically for your existing songs and every new download, so they work offline\n\nImprovements\n\u2022 Tapping the cover no longer opens lyrics \u2014 the top lyrics button does that\n\u2022 More screenshots in the source and on GitHub, including official YTKACE shots of unchanged areas",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.34.0/YTKACE-music-ios17.ipa",
+          "size": 145916507,
+          "minOSVersion": "17.0"
+        },
         {
           "version": "21.51.34",
           "buildVersion": "21.51.34",
