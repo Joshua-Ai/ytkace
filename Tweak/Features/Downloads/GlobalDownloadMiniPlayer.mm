@@ -554,6 +554,7 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
 }
 
 - (void)handlePan:(UIPanGestureRecognizer *)gesture {
+    if (self.dismissing) return;
     UIWindow *window = self.card.window;
     if (self.audio) {
         // Spotify-style: swipe the bar left/right to dismiss and stop.
@@ -668,18 +669,39 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
 }
 
 - (void)dismissTowards:(CGFloat)direction velocity:(CGPoint)velocity {
+    if (self.dismissing) return;
     self.dismissing = YES;
+    self.interacting = NO;
+    // Teardown order matters (swipe-dismiss crashed the app): cancel
+    // every gesture and the layout timer first, stop playback now
+    // while the card is still in the window, then slide the card out
+    // and remove it exactly once. Previously stop ran in the
+    // animation completion while the 0.35s timer kept laying out /
+    // re-adding the card and refresh removed it mid-gesture.
+    for (UIGestureRecognizer *recognizer in self.card.gestureRecognizers) {
+        recognizer.enabled = NO;
+        recognizer.enabled = YES;
+    }
+    self.card.userInteractionEnabled = NO;
+    [self.positionTimer invalidate];
+    self.positionTimer = nil;
+    [self closePlayback];
     CGFloat distance = CGRectGetWidth(self.card.window.bounds);
+    if (distance <= 0.0) distance = CGRectGetWidth(UIScreen.mainScreen.bounds);
     [UIView animateWithDuration:0.25 delay:0.0
-                        options:UIViewAnimationOptionCurveEaseOut animations:^{
+                        options:UIViewAnimationOptionCurveEaseOut |
+                            UIViewAnimationOptionBeginFromCurrentState
+                     animations:^{
         self.card.center = CGPointMake(self.card.center.x + direction * distance,
                                        self.card.center.y + velocity.y * 0.08);
         self.card.alpha = 0.0;
     } completion:^(__unused BOOL finished) {
+        [self.card.layer removeAllAnimations];
+        [self.card removeFromSuperview];
         self.card.alpha = 1.0;
+        self.card.userInteractionEnabled = YES;
         self.interacting = NO;
         self.dismissing = NO;
-        [self closePlayback];
     }];
 }
 
@@ -712,7 +734,8 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
 // while it minimises: never bring it in front of the player mid-morph
 // (that pop, plus unhiding only after dismissal, read as a flash).
 - (void)placeCardInWindow:(UIWindow *)window {
-    if (window == nil || self.card == nil) return;
+    if (window == nil || self.card == nil || self.dismissing ||
+        YTKACEDownloadPlaybackSession.sharedSession.currentURL == nil) return;
     if (self.card.superview != window) {
         [self.card removeFromSuperview];
         [window addSubview:self.card];
@@ -732,10 +755,16 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
         YTKACEDownloadPlaybackSession.sharedSession;
     NSURL *URL = session.currentURL;
     if (URL == nil) {
-        [self.card removeFromSuperview];
         [self.positionTimer invalidate];
         self.positionTimer = nil;
         [self updateVideoAttachment:NO];
+        if (!self.dismissing) {
+            [self.card.layer removeAllAnimations];
+            [self.card removeFromSuperview];
+            self.card.alpha = 1.0;
+            self.card.userInteractionEnabled = YES;
+            self.interacting = NO;
+        }
         return;
     }
     UIWindow *window = YTKACEGlobalWindow();
@@ -774,11 +803,17 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
         self.positionTimer = [NSTimer scheduledTimerWithTimeInterval:0.35
             repeats:YES block:^(__unused NSTimer *timer) {
                 YTKACEGlobalDownloadMiniPlayer *strongSelf = weakSelf;
+                if (strongSelf == nil || strongSelf.dismissing ||
+                    YTKACEDownloadPlaybackSession.sharedSession.currentURL == nil) {
+                    return;
+                }
                 [strongSelf layoutCard];
                 [strongSelf updateProgress];
                 UIWindow *activeWindow = YTKACEGlobalWindow();
                 if (strongSelf.card.superview != activeWindow) [strongSelf refresh];
-                [strongSelf placeCardInWindow:activeWindow];
+                if (YTKACEDownloadPlaybackSession.sharedSession.currentURL != nil) {
+                    [strongSelf placeCardInWindow:activeWindow];
+                }
             }];
     }
 }
@@ -796,11 +831,13 @@ static BOOL YTKACEYouTubeWatchVisible(void) {
 }
 
 - (void)closePlayback {
+    if (YTKACEDownloadPlaybackSession.sharedSession.currentURL == nil) return;
     [[YTKACELibraryPiP sharedPiP] stop];
     [YTKACEDownloadPlaybackSession.sharedSession stop];
 }
 
 - (void)openPlayer {
+    if (self.dismissing) return;
     YTKACEDownloadPlaybackSession *session =
         YTKACEDownloadPlaybackSession.sharedSession;
     if (session.currentURL == nil) return;

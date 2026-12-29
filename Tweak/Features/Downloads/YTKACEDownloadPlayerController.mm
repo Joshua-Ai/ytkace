@@ -1003,6 +1003,13 @@ static void YTKACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
 }
 
 - (void)stop {
+    // Idempotent: swipe-dismiss, the close button and PiP teardown can
+    // all land here; a second stop must not re-post DidStop or tear
+    // down remote commands / PiP again.
+    if (self.currentURL == nil && self.playlist.count == 0 &&
+        self.remoteTargets == nil) {
+        return;
+    }
     [self.sleepTimer invalidate];
     self.sleepTimer = nil;
     self.sleepMinutes = 0;
