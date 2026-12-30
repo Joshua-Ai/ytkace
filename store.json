@@ -87,6 +87,15 @@
       ],
       "versions": [
         {
+          "version": "21.51.39",
+          "buildVersion": "21.51.39",
+          "date": "2026-12-30T12:10:42Z",
+          "localizedDescription": "Music version v1.38\n\nImprovements\n• The double-tap seek badge is now smaller and subtler: an Apple-style circular arrow with the seconds number inside it\n• No more dark shadow over half the cover when you double-tap to skip\n• Repeated double-taps on the same side still add up — 5, then 10, then 15 seconds",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.38.0/YTKACE-music-ios17.ipa",
+          "size": 145918369,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "21.51.38",
           "buildVersion": "21.51.38",
           "date": "2026-12-30T11:52:50Z",
