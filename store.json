@@ -87,12 +87,12 @@
       ],
       "versions": [
         {
-          "version": "21.51.40",
-          "buildVersion": "21.51.40",
-          "date": "2026-12-30T12:38:46Z",
-          "localizedDescription": "Music version v1.39\n\nFixes\n• The seconds number now sits properly in the centre of the circular seek badge\n• A small dark shade behind just the badge makes it easy to see on bright covers",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.39.0/YTKACE-music-ios17.ipa",
-          "size": 145918694,
+          "version": "21.51.41",
+          "buildVersion": "21.51.41",
+          "date": "2026-12-30T23:46:57Z",
+          "localizedDescription": "Music version v1.40\n\nFixes\n• The seek badge number now sits properly in the centre of the ring\n• Removed the \"seconds\" text under the badge, and the dark circle behind it is smaller\n• The badge sits closer to the edge of the cover on both sides",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.40.0/YTKACE-music-ios17.ipa",
+          "size": 145917615,
           "minOSVersion": "17.0"
         },
         {
