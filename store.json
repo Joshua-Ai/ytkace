@@ -87,6 +87,15 @@
       ],
       "versions": [
         {
+          "version": "21.51.40",
+          "buildVersion": "21.51.40",
+          "date": "2026-12-30T12:38:46Z",
+          "localizedDescription": "Music version v1.39\n\nFixes\n• The seconds number now sits properly in the centre of the circular seek badge\n• A small dark shade behind just the badge makes it easy to see on bright covers",
+          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.39.0/YTKACE-music-ios17.ipa",
+          "size": 145918694,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "21.51.39",
           "buildVersion": "21.51.39",
           "date": "2026-12-30T12:10:42Z",
