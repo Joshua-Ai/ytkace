@@ -141,9 +141,13 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     <UITableViewDataSource, UITableViewDelegate, UIGestureRecognizerDelegate>
 @property(nonatomic, strong) YTKACEDownloadPlaybackSession *session;
 @property(nonatomic, strong) UIImageView *artworkView;
+@property(nonatomic, strong) UIView *seekOverlayView;
+@property(nonatomic, strong) UIView *seekRippleView;
+@property(nonatomic, strong) UIImageView *seekIconView;
 @property(nonatomic, strong) UILabel *seekFeedbackLabel;
-@property(nonatomic, assign) BOOL coverSeekDone;
-@property(nonatomic, assign) CGFloat coverSeekDirection;
+@property(nonatomic, assign) NSInteger seekAccumulatedSeconds;
+@property(nonatomic, assign) CGFloat seekDirection;
+@property(nonatomic, assign) NSUInteger seekFeedbackGeneration;
 @property(nonatomic, strong) UILabel *positionLabel;
 @property(nonatomic, strong) UILabel *titleLabel;
 @property(nonatomic, strong) UILabel *channelLabel;
@@ -459,33 +463,50 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         YTKACEInterfaceSurfaceColor(self.traitCollection);
     self.artworkView.translatesAutoresizingMaskIntoConstraints = NO;
     self.artworkView.userInteractionEnabled = YES;
-    // Swipe left/right on the cover seeks -5s/+5s. Tapping the cover
-    // does nothing; lyrics are the top button only.
-    UIPanGestureRecognizer *coverPan = [[UIPanGestureRecognizer alloc]
-        initWithTarget:self action:@selector(coverPanned:)];
-    coverPan.delegate = self;
-    [self.artworkView addGestureRecognizer:coverPan];
+    // Double-tap the left/right half of the cover to seek -5s/+5s
+    // (YouTube-style). A single tap does nothing; lyrics are the top
+    // button only.
+    UITapGestureRecognizer *coverDoubleTap =
+        [[UITapGestureRecognizer alloc]
+            initWithTarget:self action:@selector(coverDoubleTapped:)];
+    coverDoubleTap.numberOfTapsRequired = 2;
+    [self.artworkView addGestureRecognizer:coverDoubleTap];
     [self.view addSubview:self.artworkView];
+
+    // Seek feedback, clipped inside the cover: a soft dark wash on
+    // the tapped half, a ripple expanding from the tap point, and
+    // the system 5-second skip symbol over a "5 seconds" caption.
+    self.seekOverlayView = [UIView new];
+    self.seekOverlayView.alpha = 0.0;
+    self.seekOverlayView.userInteractionEnabled = NO;
+    self.seekOverlayView.autoresizingMask =
+        UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self.artworkView addSubview:self.seekOverlayView];
+    self.seekRippleView = [UIView new];
+    self.seekRippleView.backgroundColor =
+        [UIColor colorWithWhite:1.0 alpha:0.22];
+    self.seekRippleView.userInteractionEnabled = NO;
+    [self.seekOverlayView addSubview:self.seekRippleView];
+    self.seekIconView = [UIImageView new];
+    self.seekIconView.tintColor = UIColor.whiteColor;
+    self.seekIconView.contentMode = UIViewContentModeScaleAspectFit;
+    self.seekIconView.userInteractionEnabled = NO;
+    self.seekIconView.layer.shadowColor = UIColor.blackColor.CGColor;
+    self.seekIconView.layer.shadowOpacity = 0.35;
+    self.seekIconView.layer.shadowRadius = 6.0;
+    self.seekIconView.layer.shadowOffset = CGSizeMake(0.0, 1.0);
+    [self.seekOverlayView addSubview:self.seekIconView];
     self.seekFeedbackLabel = [UILabel new];
     self.seekFeedbackLabel.font =
-        [UIFont systemFontOfSize:28.0 weight:UIFontWeightBold];
+        [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
     self.seekFeedbackLabel.textColor = UIColor.whiteColor;
     self.seekFeedbackLabel.textAlignment = NSTextAlignmentCenter;
-    self.seekFeedbackLabel.backgroundColor =
-        [UIColor colorWithWhite:0.0 alpha:0.55];
-    self.seekFeedbackLabel.layer.cornerRadius = 22.0;
-    self.seekFeedbackLabel.clipsToBounds = YES;
-    self.seekFeedbackLabel.alpha = 0.0;
-    self.seekFeedbackLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.view addSubview:self.seekFeedbackLabel];
-    [NSLayoutConstraint activateConstraints:@[
-        [self.seekFeedbackLabel.centerXAnchor
-            constraintEqualToAnchor:self.artworkView.centerXAnchor],
-        [self.seekFeedbackLabel.centerYAnchor
-            constraintEqualToAnchor:self.artworkView.centerYAnchor],
-        [self.seekFeedbackLabel.widthAnchor constraintEqualToConstant:104.0],
-        [self.seekFeedbackLabel.heightAnchor constraintEqualToConstant:44.0],
-    ]];
+    self.seekFeedbackLabel.userInteractionEnabled = NO;
+    self.seekFeedbackLabel.layer.shadowColor = UIColor.blackColor.CGColor;
+    self.seekFeedbackLabel.layer.shadowOpacity = 0.35;
+    self.seekFeedbackLabel.layer.shadowRadius = 4.0;
+    self.seekFeedbackLabel.layer.shadowOffset = CGSizeMake(0.0, 1.0);
+    [self.seekOverlayView addSubview:self.seekFeedbackLabel];
 
     self.titleLabel = [UILabel new];
     self.titleLabel.textColor = UIColor.labelColor;
@@ -1765,146 +1786,137 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
         }];
 }
 
-// Cover swipe: right = +5s, left = -5s, once per swipe. The cover
-// tracks the finger a little in the swipe direction (damped, with a
-// slight tilt/scale), the +/-5s badge pops in on that same side of
-// the cover, then the cover springs back to centre on release.
-// Horizontal-only: a mostly-vertical drag is left to the minimise
-// pan (which itself rejects sideways-first drags).
-- (void)resetCoverSeekAnimated:(BOOL)animated velocity:(CGFloat)velocity {
-    if (!animated) {
-        [self.artworkView.layer removeAllAnimations];
-        [self.seekFeedbackLabel.layer removeAllAnimations];
-        self.artworkView.transform = CGAffineTransformIdentity;
-        self.seekFeedbackLabel.alpha = 0.0;
-        self.seekFeedbackLabel.transform = CGAffineTransformIdentity;
-        return;
+// Cover double-tap seek, YouTube-style: double-tap the right half
+// for +5s, the left half for -5s. Repeated double-taps while the
+// feedback is up accumulate (10s, 15s, ...) like YouTube. A single
+// tap does nothing. The feedback is a ripple expanding from the
+// tap point over a soft wash on that half, with the system
+// 5-second skip symbol and a seconds caption centred in the half.
+- (void)coverDoubleTapped:(UITapGestureRecognizer *)tap {
+    if (self.dismissingPlayer || self.lyricsVisible) return;
+    CGPoint point = [tap locationInView:self.artworkView];
+    CGFloat width = CGRectGetWidth(self.artworkView.bounds);
+    CGFloat height = CGRectGetHeight(self.artworkView.bounds);
+    if (width <= 0.0 || height <= 0.0) return;
+    CGFloat direction = point.x >= width * 0.5 ? 1.0 : -1.0;
+    if (direction != self.seekDirection) {
+        self.seekAccumulatedSeconds = 0;
+        self.seekDirection = direction;
     }
-    CGFloat springVelocity =
-        MIN(MAX(fabs(velocity) / 900.0, 0.0), 1.6);
-    [UIView animateWithDuration:0.48 delay:0.0
-        usingSpringWithDamping:0.72 initialSpringVelocity:springVelocity
-        options:UIViewAnimationOptionAllowUserInteraction |
-            UIViewAnimationOptionBeginFromCurrentState
-        animations:^{
-            self.artworkView.transform = CGAffineTransformIdentity;
-        } completion:nil];
-    // Let the badge linger a beat after a successful seek so it can
-    // be read, then fade it where it sits (no slide back to centre).
-    NSTimeInterval delay = self.coverSeekDone ? 0.38 : 0.0;
-    [UIView animateWithDuration:0.30 delay:delay
-        options:UIViewAnimationOptionCurveEaseOut |
-            UIViewAnimationOptionBeginFromCurrentState
-        animations:^{
-            self.seekFeedbackLabel.alpha = 0.0;
-        } completion:^(__unused BOOL finished) {
-            if (self.seekFeedbackLabel.alpha == 0.0) {
-                self.seekFeedbackLabel.transform =
-                    CGAffineTransformIdentity;
-            }
-        }];
-}
+    self.seekAccumulatedSeconds += 5;
+    NSUInteger generation = ++self.seekFeedbackGeneration;
 
-- (void)coverPanned:(UIPanGestureRecognizer *)pan {
-    if (self.dismissingPlayer || self.lyricsVisible) {
-        [self resetCoverSeekAnimated:NO velocity:0.0];
-        return;
-    }
-    CGPoint translation = [pan translationInView:self.artworkView];
-    CGPoint velocity = [pan velocityInView:self.artworkView];
-    if (pan.state == UIGestureRecognizerStateBegan) {
-        self.coverSeekDone = NO;
-        self.coverSeekDirection = 0.0;
-        [self resetCoverSeekAnimated:NO velocity:0.0];
-        return;
-    }
-    if (pan.state == UIGestureRecognizerStateEnded ||
-        pan.state == UIGestureRecognizerStateCancelled ||
-        pan.state == UIGestureRecognizerStateFailed) {
-        [self resetCoverSeekAnimated:YES velocity:velocity.x];
-        return;
-    }
-    if (pan.state != UIGestureRecognizerStateChanged) return;
-
-    BOOL horizontal = fabs(translation.x) > fabs(translation.y) * 1.5;
-    if (!horizontal) {
-        // Vertical drag belongs to minimise; don't fight it.
-        if (!self.coverSeekDone) {
-            [self resetCoverSeekAnimated:YES velocity:0.0];
-        }
-        return;
-    }
-
-    CGFloat direction = translation.x > 0.0 ? 1.0 : -1.0;
-    self.coverSeekDirection = direction;
-    // Damped follow: moves with the finger at first, easing towards
-    // a ~30pt cap so the cover nudges rather than leaving its slot.
-    CGFloat slide = direction * 30.0 *
-        (1.0 - exp(-fabs(translation.x) / 38.0));
-    CGFloat progress = MIN(fabs(translation.x) / 44.0, 1.0);
-    CGAffineTransform cover = CGAffineTransformMakeTranslation(slide, 0.0);
-    cover = CGAffineTransformRotate(cover, direction * 0.012 * progress);
-    CGFloat scale = 1.0 - 0.015 * progress;
-    cover = CGAffineTransformScale(cover, scale, scale);
-    self.artworkView.transform = cover;
-
-    // Badge rides on the side being swiped towards, fading/scaling
-    // in as the swipe builds, fully in once the seek fires.
-    CGFloat badgeX = direction *
-        MAX(CGRectGetWidth(self.artworkView.bounds) * 0.5 - 68.0, 0.0);
-    CGFloat badgeScale = 0.82 + 0.18 * progress;
-    self.seekFeedbackLabel.text = direction > 0.0 ? @"+5s" : @"-5s";
-    [self.view bringSubviewToFront:self.seekFeedbackLabel];
-    self.seekFeedbackLabel.transform = CGAffineTransformConcat(
-        CGAffineTransformMakeScale(badgeScale, badgeScale),
-        CGAffineTransformMakeTranslation(badgeX, 0.0));
-    self.seekFeedbackLabel.alpha =
-        self.coverSeekDone ? 1.0 : MIN(MAX((fabs(translation.x) - 10.0) / 26.0, 0.0), 0.9);
-
-    if (self.coverSeekDone) return;
-    BOOL farEnough = fabs(translation.x) > 44.0 ||
-        (fabs(translation.x) > 24.0 && fabs(velocity.x) > 650.0);
-    if (!farEnough) return;
-    self.coverSeekDone = YES;
-    NSTimeInterval delta = direction > 0.0 ? 5.0 : -5.0;
     NSTimeInterval current =
         CMTimeGetSeconds(self.session.player.currentTime);
     NSTimeInterval duration =
         CMTimeGetSeconds(self.session.player.currentItem.duration);
     if (!isfinite(current) || current < 0.0) current = 0.0;
-    NSTimeInterval target = MAX(current + delta, 0.0);
+    NSTimeInterval target = MAX(current + direction * 5.0, 0.0);
     if (isfinite(duration) && duration > 0.0) {
         target = MIN(target, MAX(duration - 0.25, 0.0));
     }
     [self.session.player seekToTime:CMTimeMakeWithSeconds(target, 600)
                     toleranceBefore:kCMTimeZero
                      toleranceAfter:kCMTimeZero];
-    // Pop the badge on its side to confirm the seek landed.
-    self.seekFeedbackLabel.alpha = 1.0;
-    [UIView animateWithDuration:0.22 delay:0.0
-        usingSpringWithDamping:0.55 initialSpringVelocity:0.6
-        options:UIViewAnimationOptionAllowUserInteraction |
-            UIViewAnimationOptionBeginFromCurrentState
-        animations:^{
-            self.seekFeedbackLabel.transform = CGAffineTransformConcat(
-                CGAffineTransformMakeScale(1.08, 1.08),
-                CGAffineTransformMakeTranslation(badgeX, 0.0));
-        } completion:^(__unused BOOL finished) {
-            [UIView animateWithDuration:0.18 delay:0.0
-                options:UIViewAnimationOptionCurveEaseOut |
-                    UIViewAnimationOptionBeginFromCurrentState
-                animations:^{
-                    self.seekFeedbackLabel.transform =
-                        CGAffineTransformConcat(
-                            CGAffineTransformMakeScale(1.0, 1.0),
-                            CGAffineTransformMakeTranslation(badgeX, 0.0));
-                } completion:nil];
-        }];
     UIImpactFeedbackGenerator *haptic =
         [[UIImpactFeedbackGenerator alloc]
             initWithStyle:UIImpactFeedbackStyleLight];
     [haptic impactOccurred];
     [self refreshTime];
+
+    // Lay the feedback out for this half/tap point.
+    self.seekOverlayView.frame = self.artworkView.bounds;
+    CGFloat halfCentreX = direction > 0.0 ? width * 0.75 : width * 0.25;
+    UIImageSymbolConfiguration *symbolConfig =
+        [UIImageSymbolConfiguration
+            configurationWithPointSize:46.0
+                                weight:UIImageSymbolWeightSemibold];
+    self.seekIconView.image = [UIImage
+        systemImageNamed:direction > 0.0 ? @"goforward.5"
+                                         : @"gobackward.5"
+        withConfiguration:symbolConfig];
+    self.seekFeedbackLabel.text = [NSString
+        stringWithFormat:@"%ld seconds",
+                         (long)self.seekAccumulatedSeconds];
+    [self.seekFeedbackLabel sizeToFit];
+    CGFloat iconSize = 64.0;
+    self.seekIconView.frame = CGRectMake(
+        halfCentreX - iconSize * 0.5, height * 0.5 - iconSize * 0.5 - 14.0,
+        iconSize, iconSize);
+    CGSize labelSize = self.seekFeedbackLabel.bounds.size;
+    self.seekFeedbackLabel.frame = CGRectMake(
+        halfCentreX - labelSize.width * 0.5,
+        height * 0.5 + iconSize * 0.5 - 8.0,
+        labelSize.width, labelSize.height);
+
+    // Wash only the tapped half (a layer, so the other half of the
+    // cover stays clean), ripple from the tap point.
+    CALayer *wash = nil;
+    for (CALayer *layer in self.seekOverlayView.layer.sublayers) {
+        if ([layer.name isEqualToString:@"seekWash"]) { wash = layer; break; }
+    }
+    if (!wash) {
+        wash = [CALayer layer];
+        wash.name = @"seekWash";
+        [self.seekOverlayView.layer insertSublayer:wash atIndex:0];
+    }
+    wash.frame = CGRectMake(direction > 0.0 ? width * 0.5 : 0.0, 0.0,
+                            width * 0.5, height);
+    wash.backgroundColor =
+        [UIColor colorWithWhite:0.0 alpha:0.28].CGColor;
+
+    CGFloat rippleStart = 24.0;
+    self.seekRippleView.frame = CGRectMake(
+        point.x - rippleStart * 0.5, point.y - rippleStart * 0.5,
+        rippleStart, rippleStart);
+    self.seekRippleView.layer.cornerRadius = rippleStart * 0.5;
+    self.seekRippleView.alpha = 1.0;
+    self.seekRippleView.transform = CGAffineTransformIdentity;
+    [self.seekOverlayView.layer removeAllAnimations];
+    [self.seekRippleView.layer removeAllAnimations];
+    [self.seekIconView.layer removeAllAnimations];
+    self.seekOverlayView.alpha = 1.0;
+
+    CGFloat rippleScale = MAX(width, height) * 1.6 / rippleStart;
+    [UIView animateWithDuration:0.55 delay:0.0
+        options:UIViewAnimationOptionCurveEaseOut |
+            UIViewAnimationOptionAllowUserInteraction
+        animations:^{
+            self.seekRippleView.transform =
+                CGAffineTransformMakeScale(rippleScale, rippleScale);
+            self.seekRippleView.alpha = 0.0;
+        } completion:nil];
+    // Symbol nudges in the seek direction and settles, YouTube-like.
+    self.seekIconView.transform =
+        CGAffineTransformMakeTranslation(-direction * 10.0, 0.0);
+    self.seekIconView.alpha = 0.0;
+    self.seekFeedbackLabel.alpha = 0.0;
+    [UIView animateWithDuration:0.32 delay:0.0
+        usingSpringWithDamping:0.78 initialSpringVelocity:0.4
+        options:UIViewAnimationOptionAllowUserInteraction |
+            UIViewAnimationOptionBeginFromCurrentState
+        animations:^{
+            self.seekIconView.transform = CGAffineTransformIdentity;
+            self.seekIconView.alpha = 1.0;
+            self.seekFeedbackLabel.alpha = 1.0;
+        } completion:nil];
+
+    // Fade out and reset the accumulator unless another double-tap
+    // lands first (generation check).
+    dispatch_after(
+        dispatch_time(DISPATCH_TIME_NOW,
+                      (int64_t)(0.75 * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+            if (generation != self.seekFeedbackGeneration) return;
+            self.seekAccumulatedSeconds = 0;
+            self.seekDirection = 0.0;
+            [UIView animateWithDuration:0.28 delay:0.0
+                options:UIViewAnimationOptionCurveEaseOut |
+                    UIViewAnimationOptionAllowUserInteraction
+                animations:^{
+                    self.seekOverlayView.alpha = 0.0;
+                } completion:nil];
+        });
 }
 
 - (void)playerPanned:(UIPanGestureRecognizer *)pan {

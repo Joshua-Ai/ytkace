@@ -26,7 +26,7 @@ Enhanced music features first, then official YTKACE screenshots (by itzzace) of 
 - **Clean song info** — tidy title and artist, "- Topic" removed, long-press any song to edit title/artist/album or change its cover
 - **Synced lyrics** — lyrics button on the player; current line highlighted, tap a line to seek, plain lyrics fallback, cached offline
 - **Lyrics romanisation** — Aa toggle shows English letters under Malayalam, Hindi, Punjabi, Tamil, Telugu, Kannada, Bengali, Gujarati, Odia and Urdu/Arabic lyrics
-- **Cover swipe seek** — swipe left/right on the album cover to skip back/forward 5 seconds
+- **Cover double-tap seek** — double-tap the left/right side of the album cover to skip back/forward 5 seconds, YouTube-style ripple included
 - **Offline lyrics** — lyrics download automatically for existing and new songs, so they are there without a connection
 - **Spotify-style mini bar** — slim bottom bar with previous/play/next, swipe left or right to dismiss, hides on normal YouTube videos, swipe down from the full player morphs straight into it
 - **Cover-colour player** — player background tinted from the album art
