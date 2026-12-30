@@ -145,6 +145,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 @property(nonatomic, strong) UIView *seekRippleView;
 @property(nonatomic, strong) UIImageView *seekIconView;
 @property(nonatomic, strong) UILabel *seekFeedbackLabel;
+@property(nonatomic, strong) UILabel *seekNumberLabel;
 @property(nonatomic, assign) NSInteger seekAccumulatedSeconds;
 @property(nonatomic, assign) CGFloat seekDirection;
 @property(nonatomic, assign) NSUInteger seekFeedbackGeneration;
@@ -473,7 +474,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     [self.artworkView addGestureRecognizer:coverDoubleTap];
     [self.view addSubview:self.artworkView];
 
-    // Seek feedback, clipped inside the cover: a soft dark wash on
+    // Seek feedback, clipped inside the cover: a ripple from
     // the tapped half, a ripple expanding from the tap point, and
     // the system 5-second skip symbol over a "5 seconds" caption.
     self.seekOverlayView = [UIView new];
@@ -507,6 +508,17 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     self.seekFeedbackLabel.layer.shadowRadius = 4.0;
     self.seekFeedbackLabel.layer.shadowOffset = CGSizeMake(0.0, 1.0);
     [self.seekOverlayView addSubview:self.seekFeedbackLabel];
+    self.seekNumberLabel = [UILabel new];
+    self.seekNumberLabel.font =
+        [UIFont systemFontOfSize:13.0 weight:UIFontWeightBold];
+    self.seekNumberLabel.textColor = UIColor.whiteColor;
+    self.seekNumberLabel.textAlignment = NSTextAlignmentCenter;
+    self.seekNumberLabel.userInteractionEnabled = NO;
+    self.seekNumberLabel.layer.shadowColor = UIColor.blackColor.CGColor;
+    self.seekNumberLabel.layer.shadowOpacity = 0.35;
+    self.seekNumberLabel.layer.shadowRadius = 3.0;
+    self.seekNumberLabel.layer.shadowOffset = CGSizeMake(0.0, 1.0);
+    [self.seekOverlayView addSubview:self.seekNumberLabel];
 
     self.titleLabel = [UILabel new];
     self.titleLabel.textColor = UIColor.labelColor;
@@ -1831,18 +1843,21 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
         [UIImageSymbolConfiguration
             configurationWithPointSize:30.0
                                 weight:UIImageSymbolWeightSemibold];
+    // Apple circular-arrow style: arrow ring with the accumulated
+    // seconds number inside it (5, then 10, 15, ... on repeats).
     self.seekIconView.image = [UIImage
-        systemImageNamed:direction > 0.0 ? @"goforward.5"
-                                         : @"gobackward.5"
+        systemImageNamed:direction > 0.0 ? @"arrow.clockwise"
+                                         : @"arrow.counterclockwise"
         withConfiguration:symbolConfig];
-    self.seekFeedbackLabel.text = [NSString
-        stringWithFormat:@"%ld seconds",
-                         (long)self.seekAccumulatedSeconds];
+    self.seekNumberLabel.text = [NSString
+        stringWithFormat:@"%ld", (long)self.seekAccumulatedSeconds];
+    self.seekFeedbackLabel.text = @"seconds";
     [self.seekFeedbackLabel sizeToFit];
     CGFloat iconSize = 42.0;
     self.seekIconView.frame = CGRectMake(
         halfCentreX - iconSize * 0.5, height * 0.5 - iconSize * 0.5 - 10.0,
         iconSize, iconSize);
+    self.seekNumberLabel.frame = self.seekIconView.frame;
     CGSize labelSize = self.seekFeedbackLabel.bounds.size;
     self.seekFeedbackLabel.frame = CGRectMake(
         halfCentreX - labelSize.width * 0.5,
@@ -1873,7 +1888,9 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
     // Symbol nudges in the seek direction and settles, YouTube-like.
     self.seekIconView.transform =
         CGAffineTransformMakeTranslation(-direction * 10.0, 0.0);
+    self.seekNumberLabel.transform = self.seekIconView.transform;
     self.seekIconView.alpha = 0.0;
+    self.seekNumberLabel.alpha = 0.0;
     self.seekFeedbackLabel.alpha = 0.0;
     [UIView animateWithDuration:0.32 delay:0.0
         usingSpringWithDamping:0.78 initialSpringVelocity:0.4
@@ -1881,7 +1898,9 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
             UIViewAnimationOptionBeginFromCurrentState
         animations:^{
             self.seekIconView.transform = CGAffineTransformIdentity;
+            self.seekNumberLabel.transform = CGAffineTransformIdentity;
             self.seekIconView.alpha = 1.0;
+            self.seekNumberLabel.alpha = 1.0;
             self.seekFeedbackLabel.alpha = 1.0;
         } completion:nil];
 
