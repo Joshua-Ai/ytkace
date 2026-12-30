@@ -143,6 +143,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 @property(nonatomic, strong) UIImageView *artworkView;
 @property(nonatomic, strong) UIView *seekOverlayView;
 @property(nonatomic, strong) UIView *seekRippleView;
+@property(nonatomic, strong) UIView *seekShadeView;
 @property(nonatomic, strong) UIImageView *seekIconView;
 @property(nonatomic, strong) UILabel *seekFeedbackLabel;
 @property(nonatomic, strong) UILabel *seekNumberLabel;
@@ -488,6 +489,14 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         [UIColor colorWithWhite:1.0 alpha:0.14];
     self.seekRippleView.userInteractionEnabled = NO;
     [self.seekOverlayView addSubview:self.seekRippleView];
+    // Small dark disc behind just the badge, so the white ring and
+    // caption stay readable on bright covers. Deliberately badge-sized
+    // only -- no wash over half the cover.
+    self.seekShadeView = [UIView new];
+    self.seekShadeView.backgroundColor =
+        [UIColor colorWithWhite:0.0 alpha:0.38];
+    self.seekShadeView.userInteractionEnabled = NO;
+    [self.seekOverlayView addSubview:self.seekShadeView];
     self.seekIconView = [UIImageView new];
     self.seekIconView.tintColor = UIColor.whiteColor;
     self.seekIconView.contentMode = UIViewContentModeScaleAspectFit;
@@ -1854,15 +1863,33 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
     self.seekFeedbackLabel.text = @"seconds";
     [self.seekFeedbackLabel sizeToFit];
     CGFloat iconSize = 42.0;
+    CGFloat iconCentreY = height * 0.5 - 10.0;
     self.seekIconView.frame = CGRectMake(
-        halfCentreX - iconSize * 0.5, height * 0.5 - iconSize * 0.5 - 10.0,
+        halfCentreX - iconSize * 0.5, iconCentreY - iconSize * 0.5,
         iconSize, iconSize);
-    self.seekNumberLabel.frame = self.seekIconView.frame;
+    // Centre the number on the ring's optical centre, not the icon
+    // frame's centre: the SF arrow glyph's arrowhead sits at the top,
+    // so the ring itself (and its hollow middle) sits a few points
+    // below and slightly right of the frame centre. Sharing the icon
+    // frame put the number visibly high inside the ring.
+    [self.seekNumberLabel sizeToFit];
+    CGSize numberSize = self.seekNumberLabel.bounds.size;
+    self.seekNumberLabel.frame = CGRectMake(
+        halfCentreX + 1.0 - numberSize.width * 0.5,
+        iconCentreY + 4.0 - numberSize.height * 0.5,
+        numberSize.width, numberSize.height);
     CGSize labelSize = self.seekFeedbackLabel.bounds.size;
     self.seekFeedbackLabel.frame = CGRectMake(
         halfCentreX - labelSize.width * 0.5,
         height * 0.5 + iconSize * 0.5 - 6.0,
         labelSize.width, labelSize.height);
+    // Badge-sized dark disc behind ring + caption only.
+    CGFloat shadeSize = 78.0;
+    self.seekShadeView.frame = CGRectMake(
+        halfCentreX - shadeSize * 0.5,
+        height * 0.5 - 2.0 - shadeSize * 0.5,
+        shadeSize, shadeSize);
+    self.seekShadeView.layer.cornerRadius = shadeSize * 0.5;
 
     CGFloat rippleStart = 24.0;
     self.seekRippleView.frame = CGRectMake(
@@ -1873,6 +1900,7 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
     self.seekRippleView.transform = CGAffineTransformIdentity;
     [self.seekOverlayView.layer removeAllAnimations];
     [self.seekRippleView.layer removeAllAnimations];
+    [self.seekShadeView.layer removeAllAnimations];
     [self.seekIconView.layer removeAllAnimations];
     self.seekOverlayView.alpha = 1.0;
 
@@ -1889,8 +1917,11 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
     self.seekIconView.transform =
         CGAffineTransformMakeTranslation(-direction * 10.0, 0.0);
     self.seekNumberLabel.transform = self.seekIconView.transform;
+    self.seekShadeView.transform = self.seekIconView.transform;
+    self.seekFeedbackLabel.transform = self.seekIconView.transform;
     self.seekIconView.alpha = 0.0;
     self.seekNumberLabel.alpha = 0.0;
+    self.seekShadeView.alpha = 0.0;
     self.seekFeedbackLabel.alpha = 0.0;
     [UIView animateWithDuration:0.32 delay:0.0
         usingSpringWithDamping:0.78 initialSpringVelocity:0.4
@@ -1899,8 +1930,11 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
         animations:^{
             self.seekIconView.transform = CGAffineTransformIdentity;
             self.seekNumberLabel.transform = CGAffineTransformIdentity;
+            self.seekShadeView.transform = CGAffineTransformIdentity;
+            self.seekFeedbackLabel.transform = CGAffineTransformIdentity;
             self.seekIconView.alpha = 1.0;
             self.seekNumberLabel.alpha = 1.0;
+            self.seekShadeView.alpha = 1.0;
             self.seekFeedbackLabel.alpha = 1.0;
         } completion:nil];
 
