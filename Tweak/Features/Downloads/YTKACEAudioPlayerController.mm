@@ -484,7 +484,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     [self.artworkView addSubview:self.seekOverlayView];
     self.seekRippleView = [UIView new];
     self.seekRippleView.backgroundColor =
-        [UIColor colorWithWhite:1.0 alpha:0.22];
+        [UIColor colorWithWhite:1.0 alpha:0.14];
     self.seekRippleView.userInteractionEnabled = NO;
     [self.seekOverlayView addSubview:self.seekRippleView];
     self.seekIconView = [UIImageView new];
@@ -498,7 +498,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     [self.seekOverlayView addSubview:self.seekIconView];
     self.seekFeedbackLabel = [UILabel new];
     self.seekFeedbackLabel.font =
-        [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
+        [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium];
     self.seekFeedbackLabel.textColor = UIColor.whiteColor;
     self.seekFeedbackLabel.textAlignment = NSTextAlignmentCenter;
     self.seekFeedbackLabel.userInteractionEnabled = NO;
@@ -876,7 +876,7 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     self.queueTitle = [UILabel new];
     self.queueTitle.text = YTKACELocalized(@"Your Queue");
     self.queueTitle.textColor = UIColor.labelColor;
-    self.queueTitle.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
+    self.queueTitle.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium];
     self.queueSubtitle = [UILabel new];
     self.queueSubtitle.textColor = UIColor.secondaryLabelColor;
     self.queueSubtitle.font = [UIFont systemFontOfSize:12.0];
@@ -1790,7 +1790,7 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
 // for +5s, the left half for -5s. Repeated double-taps while the
 // feedback is up accumulate (10s, 15s, ...) like YouTube. A single
 // tap does nothing. The feedback is a ripple expanding from the
-// tap point over a soft wash on that half, with the system
+// tap point, with the system
 // 5-second skip symbol and a seconds caption centred in the half.
 - (void)coverDoubleTapped:(UITapGestureRecognizer *)tap {
     if (self.dismissingPlayer || self.lyricsVisible) return;
@@ -1829,7 +1829,7 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
     CGFloat halfCentreX = direction > 0.0 ? width * 0.75 : width * 0.25;
     UIImageSymbolConfiguration *symbolConfig =
         [UIImageSymbolConfiguration
-            configurationWithPointSize:46.0
+            configurationWithPointSize:30.0
                                 weight:UIImageSymbolWeightSemibold];
     self.seekIconView.image = [UIImage
         systemImageNamed:direction > 0.0 ? @"goforward.5"
@@ -1839,31 +1839,15 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
         stringWithFormat:@"%ld seconds",
                          (long)self.seekAccumulatedSeconds];
     [self.seekFeedbackLabel sizeToFit];
-    CGFloat iconSize = 64.0;
+    CGFloat iconSize = 42.0;
     self.seekIconView.frame = CGRectMake(
-        halfCentreX - iconSize * 0.5, height * 0.5 - iconSize * 0.5 - 14.0,
+        halfCentreX - iconSize * 0.5, height * 0.5 - iconSize * 0.5 - 10.0,
         iconSize, iconSize);
     CGSize labelSize = self.seekFeedbackLabel.bounds.size;
     self.seekFeedbackLabel.frame = CGRectMake(
         halfCentreX - labelSize.width * 0.5,
-        height * 0.5 + iconSize * 0.5 - 8.0,
+        height * 0.5 + iconSize * 0.5 - 6.0,
         labelSize.width, labelSize.height);
-
-    // Wash only the tapped half (a layer, so the other half of the
-    // cover stays clean), ripple from the tap point.
-    CALayer *wash = nil;
-    for (CALayer *layer in self.seekOverlayView.layer.sublayers) {
-        if ([layer.name isEqualToString:@"seekWash"]) { wash = layer; break; }
-    }
-    if (!wash) {
-        wash = [CALayer layer];
-        wash.name = @"seekWash";
-        [self.seekOverlayView.layer insertSublayer:wash atIndex:0];
-    }
-    wash.frame = CGRectMake(direction > 0.0 ? width * 0.5 : 0.0, 0.0,
-                            width * 0.5, height);
-    wash.backgroundColor =
-        [UIColor colorWithWhite:0.0 alpha:0.28].CGColor;
 
     CGFloat rippleStart = 24.0;
     self.seekRippleView.frame = CGRectMake(
