@@ -37,6 +37,67 @@ static NSString *YTKACEAudioTime(NSTimeInterval value) {
         (long)(seconds / 60), (long)(seconds % 60)];
 }
 
+// Seek badge drawn by hand instead of using the SF arrow.clockwise
+// symbol: that glyph's ring is not centred in its frame (arrowhead at
+// the top), so the seconds number inside it kept looking off-centre
+// no matter the offset. Here the ring, arrowhead and number all share
+// one exact centre, for one- and two-digit numbers alike.
+static UIImage *YTKACESeekBadgeImage(CGFloat direction, NSInteger seconds) {
+    CGFloat size = 42.0;
+    CGFloat centre = size * 0.5;
+    CGFloat radius = 15.0;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc]
+        initWithSize:CGSizeMake(size, size)];
+    return [renderer imageWithActions:^(__unused UIGraphicsImageRendererContext *context) {
+        CGFloat startAngle = (direction > 0.0 ? 20.0 : 160.0) * M_PI / 180.0;
+        CGFloat endAngle = (direction > 0.0 ? 300.0 : 240.0) * M_PI / 180.0;
+        UIBezierPath *arc = [UIBezierPath
+            bezierPathWithArcCenter:CGPointMake(centre, centre)
+                             radius:radius
+                         startAngle:startAngle
+                           endAngle:endAngle
+                          clockwise:direction > 0.0];
+        arc.lineWidth = 4.5;
+        arc.lineCapStyle = kCGLineCapRound;
+        [UIColor.whiteColor setStroke];
+        [arc stroke];
+        // Arrowhead at the arc's end, pointing along the direction of
+        // travel (right for forward, left for back).
+        CGPoint end = CGPointMake(centre + radius * cos(endAngle),
+                                  centre + radius * sin(endAngle));
+        CGPoint tangent = direction > 0.0
+            ? CGPointMake(-sin(endAngle), cos(endAngle))
+            : CGPointMake(sin(endAngle), -cos(endAngle));
+        CGPoint perpendicular = CGPointMake(-tangent.y, tangent.x);
+        CGPoint tip = CGPointMake(end.x + tangent.x * 8.0,
+                                  end.y + tangent.y * 8.0);
+        CGPoint base = CGPointMake(end.x - tangent.x * 3.0,
+                                   end.y - tangent.y * 3.0);
+        UIBezierPath *head = [UIBezierPath bezierPath];
+        [head moveToPoint:tip];
+        [head addLineToPoint:CGPointMake(base.x + perpendicular.x * 6.5,
+                                         base.y + perpendicular.y * 6.5)];
+        [head addLineToPoint:CGPointMake(base.x - perpendicular.x * 6.5,
+                                         base.y - perpendicular.y * 6.5)];
+        [head closePath];
+        [UIColor.whiteColor setFill];
+        [head fill];
+        // Number centred on the same centre by its digit ink (cap
+        // height), not the font's line box, which sits digits high.
+        UIFont *font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightBold];
+        NSString *text = [NSString stringWithFormat:@"%ld", (long)seconds];
+        NSDictionary *attributes = @{
+            NSFontAttributeName: font,
+            NSForegroundColorAttributeName: UIColor.whiteColor,
+        };
+        CGSize textSize = [text sizeWithAttributes:attributes];
+        CGFloat rectY = centre + font.capHeight * 0.5 - font.ascender;
+        [text drawInRect:CGRectMake(centre - textSize.width * 0.5, rectY,
+                                    textSize.width, textSize.height)
+          withAttributes:attributes];
+    }];
+}
+
 static NSCache *YTKACEQueueInfoCache(void) {
     static NSCache *cache;
     static dispatch_once_t once;
@@ -145,8 +206,6 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
 @property(nonatomic, strong) UIView *seekRippleView;
 @property(nonatomic, strong) UIView *seekShadeView;
 @property(nonatomic, strong) UIImageView *seekIconView;
-@property(nonatomic, strong) UILabel *seekFeedbackLabel;
-@property(nonatomic, strong) UILabel *seekNumberLabel;
 @property(nonatomic, assign) NSInteger seekAccumulatedSeconds;
 @property(nonatomic, assign) CGFloat seekDirection;
 @property(nonatomic, assign) NSUInteger seekFeedbackGeneration;
@@ -475,9 +534,9 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     [self.artworkView addGestureRecognizer:coverDoubleTap];
     [self.view addSubview:self.artworkView];
 
-    // Seek feedback, clipped inside the cover: a ripple from
-    // the tapped half, a ripple expanding from the tap point, and
-    // the system 5-second skip symbol over a "5 seconds" caption.
+    // Seek feedback, clipped inside the cover: a ripple expanding
+    // from the tap point and the circular-arrow badge (ring with the
+    // accumulated seconds number inside it, no caption).
     self.seekOverlayView = [UIView new];
     self.seekOverlayView.alpha = 0.0;
     self.seekOverlayView.userInteractionEnabled = NO;
@@ -489,9 +548,9 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
         [UIColor colorWithWhite:1.0 alpha:0.14];
     self.seekRippleView.userInteractionEnabled = NO;
     [self.seekOverlayView addSubview:self.seekRippleView];
-    // Small dark disc behind just the badge, so the white ring and
-    // caption stay readable on bright covers. Deliberately badge-sized
-    // only -- no wash over half the cover.
+    // Small dark disc behind just the badge, so the white ring stays
+    // readable on bright covers. Deliberately badge-sized only --
+    // no wash over half the cover.
     self.seekShadeView = [UIView new];
     self.seekShadeView.backgroundColor =
         [UIColor colorWithWhite:0.0 alpha:0.38];
@@ -506,29 +565,6 @@ static void YTKACELoadQueueInfo(NSURL *URL, void (^completion)(NSDictionary *inf
     self.seekIconView.layer.shadowRadius = 6.0;
     self.seekIconView.layer.shadowOffset = CGSizeMake(0.0, 1.0);
     [self.seekOverlayView addSubview:self.seekIconView];
-    self.seekFeedbackLabel = [UILabel new];
-    self.seekFeedbackLabel.font =
-        [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium];
-    self.seekFeedbackLabel.textColor = UIColor.whiteColor;
-    self.seekFeedbackLabel.textAlignment = NSTextAlignmentCenter;
-    self.seekFeedbackLabel.userInteractionEnabled = NO;
-    self.seekFeedbackLabel.layer.shadowColor = UIColor.blackColor.CGColor;
-    self.seekFeedbackLabel.layer.shadowOpacity = 0.35;
-    self.seekFeedbackLabel.layer.shadowRadius = 4.0;
-    self.seekFeedbackLabel.layer.shadowOffset = CGSizeMake(0.0, 1.0);
-    [self.seekOverlayView addSubview:self.seekFeedbackLabel];
-    self.seekNumberLabel = [UILabel new];
-    self.seekNumberLabel.font =
-        [UIFont systemFontOfSize:13.0 weight:UIFontWeightBold];
-    self.seekNumberLabel.textColor = UIColor.whiteColor;
-    self.seekNumberLabel.textAlignment = NSTextAlignmentCenter;
-    self.seekNumberLabel.userInteractionEnabled = NO;
-    self.seekNumberLabel.layer.shadowColor = UIColor.blackColor.CGColor;
-    self.seekNumberLabel.layer.shadowOpacity = 0.35;
-    self.seekNumberLabel.layer.shadowRadius = 3.0;
-    self.seekNumberLabel.layer.shadowOffset = CGSizeMake(0.0, 1.0);
-    [self.seekOverlayView addSubview:self.seekNumberLabel];
-
     self.titleLabel = [UILabel new];
     self.titleLabel.textColor = UIColor.labelColor;
     self.titleLabel.font = [UIFont systemFontOfSize:20.0 weight:UIFontWeightBold];
@@ -1811,8 +1847,7 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
 // for +5s, the left half for -5s. Repeated double-taps while the
 // feedback is up accumulate (10s, 15s, ...) like YouTube. A single
 // tap does nothing. The feedback is a ripple expanding from the
-// tap point, with the system
-// 5-second skip symbol and a seconds caption centred in the half.
+// tap point, with a circular-arrow badge near the cover edge.
 - (void)coverDoubleTapped:(UITapGestureRecognizer *)tap {
     if (self.dismissingPlayer || self.lyricsVisible) return;
     CGPoint point = [tap locationInView:self.artworkView];
@@ -1845,49 +1880,26 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
     [haptic impactOccurred];
     [self refreshTime];
 
-    // Lay the feedback out for this half/tap point.
+    // Lay the feedback out for this half/tap point. The badge sits
+    // closer to the cover edge than the half's centre, vertically
+    // centred on the cover.
     self.seekOverlayView.frame = self.artworkView.bounds;
-    CGFloat halfCentreX = direction > 0.0 ? width * 0.75 : width * 0.25;
-    UIImageSymbolConfiguration *symbolConfig =
-        [UIImageSymbolConfiguration
-            configurationWithPointSize:30.0
-                                weight:UIImageSymbolWeightSemibold];
+    CGFloat badgeCentreX = width * (direction > 0.0 ? 0.82 : 0.18);
+    CGFloat badgeCentreY = height * 0.5;
     // Apple circular-arrow style: arrow ring with the accumulated
     // seconds number inside it (5, then 10, 15, ... on repeats).
-    self.seekIconView.image = [UIImage
-        systemImageNamed:direction > 0.0 ? @"arrow.clockwise"
-                                         : @"arrow.counterclockwise"
-        withConfiguration:symbolConfig];
-    self.seekNumberLabel.text = [NSString
-        stringWithFormat:@"%ld", (long)self.seekAccumulatedSeconds];
-    self.seekFeedbackLabel.text = @"seconds";
-    [self.seekFeedbackLabel sizeToFit];
+    self.seekIconView.image =
+        YTKACESeekBadgeImage(direction, self.seekAccumulatedSeconds);
     CGFloat iconSize = 42.0;
-    CGFloat iconCentreY = height * 0.5 - 10.0;
     self.seekIconView.frame = CGRectMake(
-        halfCentreX - iconSize * 0.5, iconCentreY - iconSize * 0.5,
+        badgeCentreX - iconSize * 0.5, badgeCentreY - iconSize * 0.5,
         iconSize, iconSize);
-    // Centre the number on the ring's optical centre, not the icon
-    // frame's centre: the SF arrow glyph's arrowhead sits at the top,
-    // so the ring itself (and its hollow middle) sits a few points
-    // below and slightly right of the frame centre. Sharing the icon
-    // frame put the number visibly high inside the ring.
-    [self.seekNumberLabel sizeToFit];
-    CGSize numberSize = self.seekNumberLabel.bounds.size;
-    self.seekNumberLabel.frame = CGRectMake(
-        halfCentreX + 1.0 - numberSize.width * 0.5,
-        iconCentreY + 4.0 - numberSize.height * 0.5,
-        numberSize.width, numberSize.height);
-    CGSize labelSize = self.seekFeedbackLabel.bounds.size;
-    self.seekFeedbackLabel.frame = CGRectMake(
-        halfCentreX - labelSize.width * 0.5,
-        height * 0.5 + iconSize * 0.5 - 6.0,
-        labelSize.width, labelSize.height);
-    // Badge-sized dark disc behind ring + caption only.
-    CGFloat shadeSize = 78.0;
+    // Badge-sized dark disc behind the ring only (shrunk now that
+    // there is no "seconds" caption under it).
+    CGFloat shadeSize = 56.0;
     self.seekShadeView.frame = CGRectMake(
-        halfCentreX - shadeSize * 0.5,
-        height * 0.5 - 2.0 - shadeSize * 0.5,
+        badgeCentreX - shadeSize * 0.5,
+        badgeCentreY - shadeSize * 0.5,
         shadeSize, shadeSize);
     self.seekShadeView.layer.cornerRadius = shadeSize * 0.5;
 
@@ -1916,26 +1928,18 @@ static CGAffineTransform YTKACEMorphTransform(CGPoint from, CGPoint to,
     // Symbol nudges in the seek direction and settles, YouTube-like.
     self.seekIconView.transform =
         CGAffineTransformMakeTranslation(-direction * 10.0, 0.0);
-    self.seekNumberLabel.transform = self.seekIconView.transform;
     self.seekShadeView.transform = self.seekIconView.transform;
-    self.seekFeedbackLabel.transform = self.seekIconView.transform;
     self.seekIconView.alpha = 0.0;
-    self.seekNumberLabel.alpha = 0.0;
     self.seekShadeView.alpha = 0.0;
-    self.seekFeedbackLabel.alpha = 0.0;
     [UIView animateWithDuration:0.32 delay:0.0
         usingSpringWithDamping:0.78 initialSpringVelocity:0.4
         options:UIViewAnimationOptionAllowUserInteraction |
             UIViewAnimationOptionBeginFromCurrentState
         animations:^{
             self.seekIconView.transform = CGAffineTransformIdentity;
-            self.seekNumberLabel.transform = CGAffineTransformIdentity;
             self.seekShadeView.transform = CGAffineTransformIdentity;
-            self.seekFeedbackLabel.transform = CGAffineTransformIdentity;
             self.seekIconView.alpha = 1.0;
-            self.seekNumberLabel.alpha = 1.0;
             self.seekShadeView.alpha = 1.0;
-            self.seekFeedbackLabel.alpha = 1.0;
         } completion:nil];
 
     // Fade out and reset the accumulator unless another double-tap
