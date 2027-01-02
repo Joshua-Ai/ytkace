@@ -96,42 +96,6 @@
           "minOSVersion": "17.0"
         },
         {
-          "version": "21.51.39",
-          "buildVersion": "21.51.39",
-          "date": "2026-12-30T12:10:42Z",
-          "localizedDescription": "Music version v1.38\n\nImprovements\n• The double-tap seek badge is now smaller and subtler: an Apple-style circular arrow with the seconds number inside it\n• No more dark shadow over half the cover when you double-tap to skip\n• Repeated double-taps on the same side still add up — 5, then 10, then 15 seconds",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.38.0/YTKACE-music-ios17.ipa",
-          "size": 145918369,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "21.51.38",
-          "buildVersion": "21.51.38",
-          "date": "2026-12-30T11:52:50Z",
-          "localizedDescription": "Music version v1.37\n\nImprovements\n• Double-tap the left or right side of the album cover to skip back or forward 5 seconds, YouTube-style — the old cover swipe is gone\n• New polished seek feedback: a ripple from where you tapped, with the 5-second skip symbol\n• Tapping again quickly adds up (10 seconds, 15 seconds, and so on)\n• A single tap on the cover still does nothing",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.37.0/YTKACE-music-ios17.ipa",
-          "size": 145917916,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "21.51.37",
-          "buildVersion": "21.51.37",
-          "date": "2026-12-29T19:53:04Z",
-          "localizedDescription": "Music version v1.36\n\nImprovements\n• Swiping the album cover to skip 5 seconds now slides the cover with your finger, shows the +5s/-5s badge on that side, then springs back",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.36.0/YTKACE-music-ios17.ipa",
-          "size": 145917405,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "21.51.36",
-          "buildVersion": "21.51.36",
-          "date": "2026-12-29T19:32:26Z",
-          "localizedDescription": "Music version v1.35\n\nImprovements\n• The wrench Tools button is gone — Export song list, Download lyrics for all songs, Storage breakdown and Fix missing covers now all live in the sliders View Options menu",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.35.0/YTKACE-music-ios17.ipa",
-          "size": 145915801,
-          "minOSVersion": "17.0"
-        },
-        {
           "version": "21.51.35",
           "buildVersion": "21.51.35",
           "date": "2026-12-29T19:32:26Z",
@@ -147,24 +111,6 @@
           "localizedDescription": "Music version v1.33\n\nFixes\n• Swiping the mini player away no longer crashes the app (found from the crash log: a sleep-timer setting was calling itself forever when playback stopped)\n• Setting a sleep timer no longer crashes either",
           "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.33.0/YTKACE-music-ios17.ipa",
           "size": 145913923,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "21.51.33",
-          "buildVersion": "21.51.33",
-          "date": "2026-12-29T13:04:47Z",
-          "localizedDescription": "Music version v1.32\n\nFixes\n• Swiping the mini player away no longer tears playback down mid-gesture (crash fix attempt - please test; if it still crashes, the crash log will pinpoint it)\n• Minimising is calmer: small drags and flicks no longer minimise, only a deliberate swipe down\n• Morph into the mini bar no longer flashes or shows the list ghosting through",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.32.0/YTKACE-music-ios17.ipa",
-          "size": 145913967,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "21.51.32",
-          "buildVersion": "21.51.32",
-          "date": "2026-12-29T12:31:20Z",
-          "localizedDescription": "YTKACE Enhanced v1.31\n\nFixes\n• Swiping the mini player away no longer crashes the app",
-          "downloadURL": "https://github.com/Joshua-Ai/ytkace-enhanced/releases/download/v1.31.0/YTKACE-music-ios17.ipa",
-          "size": 145913584,
           "minOSVersion": "17.0"
         }
       ],
